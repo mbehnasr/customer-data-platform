@@ -27,3 +27,6 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-06-28T23:04:48Z — `.github/workflows/ci.yml`
 - 2026-06-28T23:11:40Z — `internal/gateway/auth.go`
 - 2026-06-28T23:12:13Z — `internal/gateway/auth_test.go`
+- 2026-06-28T23:13:58Z — `internal/storage/redis.go`
+- 2026-06-28T23:14:07Z — `internal/gateway/idempotency.go`
+- 2026-06-28T23:14:12Z — `internal/gateway/idempotency_test.go`
