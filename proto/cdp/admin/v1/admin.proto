@@ -4,14 +4,26 @@ package cdp.admin.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// AdminService powers the ops console: managing sources and API keys, and
-// inspecting the event schema catalog and ingestion health.
+// AdminService powers the ops console: managing tenants, sources, and API keys,
+// and inspecting the event schema catalog and ingestion health.
 service AdminService {
-  rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
+  rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse);
+  rpc ListTenants(ListTenantsRequest) returns (ListTenantsResponse);
   rpc CreateSource(CreateSourceRequest) returns (CreateSourceResponse);
+  rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
   rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyResponse);
   rpc ListEventSchemas(ListEventSchemasRequest) returns (ListEventSchemasResponse);
   rpc GetIngestionHealth(GetIngestionHealthRequest) returns (GetIngestionHealthResponse);
+}
+
+message Tenant {
+  string id = 1;
+  string name = 2;
+  string slug = 3;
+  string plan = 4;
+  // Empty for shared infra; names the dedicated cluster for large tenants.
+  string dedicated_cluster = 5;
+  google.protobuf.Timestamp created_at = 6;
 }
 
 message Source {
@@ -43,11 +55,18 @@ message PropertySchema {
   string type = 2; // inferred: "string","number","bool","object","array"
 }
 
-message ListSourcesRequest {
-  string tenant_id = 1;
+message CreateTenantRequest {
+  string name = 1;
+  string slug = 2;
+  string plan = 3; // optional; defaults to "free"
 }
-message ListSourcesResponse {
-  repeated Source sources = 1;
+message CreateTenantResponse {
+  Tenant tenant = 1;
+}
+
+message ListTenantsRequest {}
+message ListTenantsResponse {
+  repeated Tenant tenants = 1;
 }
 
 message CreateSourceRequest {
@@ -57,6 +76,13 @@ message CreateSourceRequest {
 }
 message CreateSourceResponse {
   Source source = 1;
+}
+
+message ListSourcesRequest {
+  string tenant_id = 1;
+}
+message ListSourcesResponse {
+  repeated Source sources = 1;
 }
 
 message CreateApiKeyRequest {
