@@ -24,3 +24,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - cmd/controlplane: Connect server (native cleartext HTTP/2 via http.Protocols).
 - Hardened lefthook format hook to resolve gofumpt/goimports via `go env GOPATH`.
 - Verified end-to-end: integration test + live HTTP smoke (tenant → source → API key).
+- 2026-06-28T23:04:48Z — `.github/workflows/ci.yml`
