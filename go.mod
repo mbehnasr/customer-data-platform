@@ -1,4 +1,4 @@
-module github.com/behnasr/cdp
+module github.com/mbehnasr/customer-data-platform
 
 go 1.26
 

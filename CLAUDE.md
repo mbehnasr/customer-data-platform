@@ -74,15 +74,14 @@ Run `task` (no args) to list everything.
   `tenant_id`. Never write a code path that can read/write across tenants.
 - **Migrations**: forward-only goose migrations in `db/migrations`; SQL queries in
   `db/queries` are compiled to type-safe Go by `sqlc`.
-- **Module path**: `github.com/behnasr/cdp` (placeholder — update if the repo moves;
-  it is referenced in `buf.gen.yaml`, `.golangci.yml`, and the format hook).
+- **Module path**: `github.com/mbehnasr/customer-data-platform`. Referenced in `go.mod`,
+  `buf.gen.yaml`, `.golangci.yml`, `lefthook.yml`, and the format hook — update all if the repo moves.
 
 ## Automation (Claude Code hooks)
 
 Configured in `.claude/settings.json`:
 - **PostToolUse (Write/Edit/MultiEdit)** → auto-formats saved Go files and appends a
   line to [docs/WORKLOG.md](docs/WORKLOG.md) (the running history of changes).
-- **Stop** → writes a session separator into the worklog.
 
 ## House rules for Claude
 

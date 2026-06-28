@@ -3,5 +3,5 @@ package version
 
 // Version is the build version. Override with:
 //
-//	go build -ldflags "-X github.com/behnasr/cdp/internal/version.Version=$(git describe)"
+//	go build -ldflags "-X github.com/mbehnasr/customer-data-platform/internal/version.Version=$(git describe)"
 var Version = "dev"

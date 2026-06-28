@@ -7,10 +7,10 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 - ✅ Toolchain installed (Go, buf, golangci-lint, sqlc, goose, task, lefthook, k3d, ko, tilt, pnpm)
 - ✅ Monorepo structure + tooling configs (Taskfile, golangci, buf, sqlc, lefthook, editorconfig)
 - ✅ CLAUDE.md + architecture docs + ADR-0001
-- 🚧 Claude Code hooks (format + worklog)
-- 🚧 Connect-RPC proto contracts + code generation
-- 🚧 Local dev env (docker-compose deps, k3d cluster, Tiltfile, Helm skeleton)
-- ⬜ Git repo initialized + first commit
+- ✅ Claude Code hooks (format + worklog)
+- ✅ Connect-RPC proto contracts + code generation
+- ✅ Local dev env (docker-compose deps, k3d cluster, Tiltfile, Helm skeleton, CI)
+- ✅ Git repo initialized + first commit
 
 ## M1 — Data plane (ingestion + storage)  ← current target
 

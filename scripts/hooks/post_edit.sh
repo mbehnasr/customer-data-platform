@@ -19,7 +19,7 @@ case "$file" in
   *.go)
     if [ -f "$file" ]; then
       command -v gofumpt >/dev/null 2>&1 && gofumpt -w "$file" || true
-      command -v goimports >/dev/null 2>&1 && goimports -w -local github.com/behnasr/cdp "$file" || true
+      command -v goimports >/dev/null 2>&1 && goimports -w -local github.com/mbehnasr/customer-data-platform "$file" || true
     fi
     ;;
 esac

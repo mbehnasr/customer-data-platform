@@ -19,7 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/behnasr/cdp/internal/version"
+	"github.com/mbehnasr/customer-data-platform/internal/version"
 )
 
 func main() {

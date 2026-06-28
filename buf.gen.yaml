@@ -4,7 +4,7 @@ managed:
   enabled: true
   override:
     - file_option: go_package_prefix
-      value: github.com/behnasr/cdp/gen
+      value: github.com/mbehnasr/customer-data-platform/gen
 plugins:
   # Local plugins (installed by `task setup`). No BSR account required, works offline.
   - local: protoc-gen-go

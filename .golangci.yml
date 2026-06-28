@@ -39,4 +39,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/behnasr/cdp
+        - github.com/mbehnasr/customer-data-platform

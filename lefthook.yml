@@ -4,7 +4,7 @@ pre-commit:
   commands:
     gofmt:
       glob: "*.go"
-      run: gofumpt -w {staged_files} && goimports -w -local github.com/behnasr/cdp {staged_files}
+      run: gofumpt -w {staged_files} && goimports -w -local github.com/mbehnasr/customer-data-platform {staged_files}
       stage_fixed: true
     lint:
       glob: "*.go"

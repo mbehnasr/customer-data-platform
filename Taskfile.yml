@@ -1,7 +1,7 @@
 version: '3'
 
 vars:
-  MODULE: github.com/behnasr/cdp
+  MODULE: github.com/mbehnasr/customer-data-platform
 
 env:
   CGO_ENABLED: '0'
