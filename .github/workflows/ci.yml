@@ -31,6 +31,12 @@ jobs:
       - name: Generate code
         run: buf generate
 
+      - name: Install sqlc
+        run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+
+      - name: Generate DB code
+        run: sqlc generate
+
       - name: Build
         run: go build ./...
 

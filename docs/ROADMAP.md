@@ -14,8 +14,8 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
 ## M1 — Data plane (ingestion + storage)  ← current target
 
-1. ⬜ **Control-plane schema** — Postgres migrations: `tenants`, `sources`, `api_keys`,
-   `event_schema` catalog, `identity_edges`. sqlc queries.
+1. ✅ **Control-plane schema** — Postgres migrations: `tenants`, `sources`, `api_keys`,
+   `event_schemas` + `event_properties` catalog, `identity_edges`. sqlc queries + dbgen.
 2. ⬜ **Ingestion Gateway** — `Track` / `Identify` / `Batch` Connect endpoints; API-key
    auth, Redis rate-limit + dedup, produce to Redpanda `events.raw`, archive to MinIO.
 3. ⬜ **Processor** — consume `events.raw`; schema-registry validate + auto-register;
