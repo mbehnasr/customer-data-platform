@@ -50,6 +50,11 @@ services:
       - "9644:9644"   # Admin API
     volumes:
       - redpandadata:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   console:
     image: docker.redpanda.com/redpandadata/console:v2.7.2
