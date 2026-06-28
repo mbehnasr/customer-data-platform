@@ -25,3 +25,5 @@ Claude Code hook; session separators are added by the Stop hook.
 - Hardened lefthook format hook to resolve gofumpt/goimports via `go env GOPATH`.
 - Verified end-to-end: integration test + live HTTP smoke (tenant → source → API key).
 - 2026-06-28T23:04:48Z — `.github/workflows/ci.yml`
+- 2026-06-28T23:11:40Z — `internal/gateway/auth.go`
+- 2026-06-28T23:12:13Z — `internal/gateway/auth_test.go`
