@@ -42,9 +42,14 @@ task dev:cluster && task dev:up
 
 Run `task` with no arguments to list all commands.
 
-## Layout
+## Documentation
 
-See [CLAUDE.md](CLAUDE.md) for the repository map, conventions, and house rules.
+- [CLAUDE.md](CLAUDE.md) — repository map, conventions, house rules
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — step-by-step developer workflow
+- [docs/TOOLING.md](docs/TOOLING.md) — every tool, plugin, and hook explained
+- [docs/architecture/overview.md](docs/architecture/overview.md) — system design
+- [docs/architecture/ADR-0001-tech-stack.md](docs/architecture/ADR-0001-tech-stack.md) — decisions & rationale
+- [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/WORKLOG.md](docs/WORKLOG.md)
 
 ## Prerequisites
 
