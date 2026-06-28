@@ -4,7 +4,8 @@ pre-commit:
   commands:
     gofmt:
       glob: "*.go"
-      run: gofumpt -w {staged_files} && goimports -w -local github.com/mbehnasr/customer-data-platform {staged_files}
+      # Resolve go-installed tools via GOPATH so the hook works regardless of PATH.
+      run: '"$(go env GOPATH)/bin/gofumpt" -w {staged_files} && "$(go env GOPATH)/bin/goimports" -w -local github.com/mbehnasr/customer-data-platform {staged_files}'
       stage_fixed: true
     lint:
       glob: "*.go"
