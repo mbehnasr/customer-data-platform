@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package cdp.ingest.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// IngestService accepts customer events and identity calls from SDKs and servers.
+service IngestService {
+  // Track records a behavioral event for a known or anonymous user.
+  rpc Track(TrackRequest) returns (TrackResponse);
+  // Identify associates traits with a known user and links anonymous ids.
+  rpc Identify(IdentifyRequest) returns (IdentifyResponse);
+  // Batch submits multiple events in a single call.
+  rpc Batch(BatchRequest) returns (BatchResponse);
+}
+
+// Event is a single behavioral event.
+message Event {
+  // Client-generated idempotency key (UUID); used for deduplication.
+  string event_id = 1;
+  // Event name, e.g. "product_viewed".
+  string name = 2;
+  // Device/visitor id assigned before login.
+  string anonymous_id = 3;
+  // Known user id after identify.
+  string user_id = 4;
+  // Arbitrary event properties (flexible schema).
+  google.protobuf.Struct properties = 5;
+  // When the event occurred on the client.
+  google.protobuf.Timestamp occurred_at = 6;
+  // Request/SDK context.
+  Context context = 7;
+}
+
+// Context carries request and SDK metadata.
+message Context {
+  string source = 1; // "web", "ios", "android", "server"
+  string ip = 2;
+  string user_agent = 3;
+  string library = 4; // sdk name/version
+  map<string, string> extra = 5;
+}
+
+message TrackRequest {
+  Event event = 1;
+}
+message TrackResponse {
+  string event_id = 1;
+  bool accepted = 2;
+}
+
+message IdentifyRequest {
+  string anonymous_id = 1;
+  string user_id = 2;
+  google.protobuf.Struct traits = 3;
+  Context context = 4;
+}
+message IdentifyResponse {
+  bool accepted = 1;
+}
+
+message BatchRequest {
+  repeated Event events = 1;
+}
+message BatchResponse {
+  uint32 accepted = 1;
+  uint32 rejected = 2;
+  repeated string errors = 3;
+}

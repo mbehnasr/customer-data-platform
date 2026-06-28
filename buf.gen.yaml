@@ -1,0 +1,19 @@
+version: v2
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/behnasr/cdp/gen
+plugins:
+  # Local plugins (installed by `task setup`). No BSR account required, works offline.
+  - local: protoc-gen-go
+    out: gen
+    opt: paths=source_relative
+  - local: protoc-gen-connect-go
+    out: gen
+    opt: paths=source_relative
+  # TypeScript clients for the ops console are added once web/ is scaffolded (M1):
+  #   - local: ["pnpm", "exec", "protoc-gen-es"]
+  #     out: web/src/gen
+  #     opt: target=ts

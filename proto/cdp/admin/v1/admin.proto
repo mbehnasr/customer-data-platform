@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package cdp.admin.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AdminService powers the ops console: managing sources and API keys, and
+// inspecting the event schema catalog and ingestion health.
+service AdminService {
+  rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
+  rpc CreateSource(CreateSourceRequest) returns (CreateSourceResponse);
+  rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyResponse);
+  rpc ListEventSchemas(ListEventSchemasRequest) returns (ListEventSchemasResponse);
+  rpc GetIngestionHealth(GetIngestionHealthRequest) returns (GetIngestionHealthResponse);
+}
+
+message Source {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string kind = 4; // "web", "ios", "android", "server"
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message ApiKey {
+  string id = 1;
+  string source_id = 2;
+  string prefix = 3; // non-secret display prefix
+  string secret = 4; // full secret, only returned once on creation
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message EventSchema {
+  string event_name = 1;
+  repeated PropertySchema properties = 2;
+  uint64 seen_count = 3;
+  google.protobuf.Timestamp first_seen = 4;
+  google.protobuf.Timestamp last_seen = 5;
+}
+
+message PropertySchema {
+  string name = 1;
+  string type = 2; // inferred: "string","number","bool","object","array"
+}
+
+message ListSourcesRequest {
+  string tenant_id = 1;
+}
+message ListSourcesResponse {
+  repeated Source sources = 1;
+}
+
+message CreateSourceRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string kind = 3;
+}
+message CreateSourceResponse {
+  Source source = 1;
+}
+
+message CreateApiKeyRequest {
+  string source_id = 1;
+}
+message CreateApiKeyResponse {
+  ApiKey api_key = 1;
+}
+
+message ListEventSchemasRequest {
+  string tenant_id = 1;
+}
+message ListEventSchemasResponse {
+  repeated EventSchema schemas = 1;
+}
+
+message GetIngestionHealthRequest {
+  string tenant_id = 1;
+}
+message GetIngestionHealthResponse {
+  uint64 events_last_hour = 1;
+  uint64 rejected_last_hour = 2;
+  double lag_seconds = 3;
+}

@@ -1,0 +1,118 @@
+version: '3'
+
+vars:
+  MODULE: github.com/behnasr/cdp
+
+env:
+  CGO_ENABLED: '0'
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+    silent: true
+
+  setup:
+    desc: Install dev tooling (go formatters, protoc plugins, git hooks) and download deps
+    cmds:
+      - go install mvdan.cc/gofumpt@latest
+      - go install golang.org/x/tools/cmd/goimports@latest
+      - go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+      - go install connectrpc.com/connect/cmd/protoc-gen-connect-go@latest
+      - lefthook install
+      - go mod download
+
+  generate:
+    desc: Generate Connect-RPC code from protobuf (Go)
+    cmds:
+      - buf generate
+
+  proto:lint:
+    desc: Lint protobuf definitions
+    cmds:
+      - buf lint
+
+  proto:breaking:
+    desc: Detect breaking protobuf changes vs main
+    cmds:
+      - buf breaking --against '.git#branch=main'
+
+  fmt:
+    desc: Format Go code (gofumpt + goimports)
+    cmds:
+      - gofumpt -w .
+      - goimports -w -local {{.MODULE}} .
+
+  lint:
+    desc: Run Go linters
+    cmds:
+      - golangci-lint run
+
+  test:
+    desc: Run tests with race detector and coverage
+    cmds:
+      - go test -race -cover ./...
+
+  build:
+    desc: Build all service binaries into ./bin
+    cmds:
+      - go build -o bin/ ./cmd/...
+
+  tidy:
+    desc: Tidy go.mod / go.sum
+    cmds:
+      - go mod tidy
+
+  db:generate:
+    desc: Generate type-safe DB access from SQL (sqlc)
+    cmds:
+      - sqlc generate
+
+  db:migrate:
+    desc: Apply database migrations (requires $DATABASE_URL)
+    cmds:
+      - goose -dir db/migrations postgres "$DATABASE_URL" up
+
+  db:status:
+    desc: Show migration status
+    cmds:
+      - goose -dir db/migrations postgres "$DATABASE_URL" status
+
+  dev:deps:
+    desc: Start local data dependencies (Redpanda, ClickHouse, Postgres, Redis, MinIO)
+    cmds:
+      - docker compose -f deploy/local/docker-compose.yml up -d
+
+  dev:deps:down:
+    desc: Stop local data dependencies
+    cmds:
+      - docker compose -f deploy/local/docker-compose.yml down
+
+  dev:cluster:
+    desc: Create the local k3d cluster
+    cmds:
+      - k3d cluster create --config deploy/local/k3d.yaml || true
+
+  dev:cluster:down:
+    desc: Delete the local k3d cluster
+    cmds:
+      - k3d cluster delete cdp
+
+  dev:up:
+    desc: Start full cloud-native dev env (k3d + Tilt live-reload)
+    cmds:
+      - task: dev:cluster
+      - tilt up
+
+  dev:down:
+    desc: Tear down the Tilt dev env
+    cmds:
+      - tilt down || true
+
+  ci:
+    desc: Run the full CI suite locally
+    cmds:
+      - task: proto:lint
+      - task: lint
+      - task: test
