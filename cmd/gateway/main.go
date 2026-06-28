@@ -28,26 +28,9 @@ func main() {
 
 	addr := envOr("GATEWAY_ADDR", ":8080")
 
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	r.Use(middleware.Recoverer)
-
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeText(w, http.StatusOK, "ok")
-	})
-	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) {
-		writeText(w, http.StatusOK, "ready")
-	})
-	r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
-			"service": "gateway",
-			"version": version.Version,
-		})
-	})
-
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           r,
+		Handler:           newRouter(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -69,6 +52,28 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("graceful shutdown failed", "err", err)
 	}
+}
+
+// newRouter builds the gateway HTTP handler. M1 mounts the Connect IngestService
+// (Track/Identify/Batch) here alongside the operational endpoints.
+func newRouter() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeText(w, http.StatusOK, "ok")
+	})
+	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		writeText(w, http.StatusOK, "ready")
+	})
+	r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"service": "gateway",
+			"version": version.Version,
+		})
+	})
+	return r
 }
 
 func writeText(w http.ResponseWriter, status int, body string) {

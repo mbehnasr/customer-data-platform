@@ -32,7 +32,7 @@ for the system design.
 
 ## Repository layout
 
-```
+```text
 cmd/<service>/        Service entrypoints (gateway, processor, controlplane)
 internal/             Private application code (not importable externally)
 proto/cdp/<svc>/v1/   Protobuf API definitions (source of truth for contracts)
@@ -48,9 +48,9 @@ scripts/hooks/        Claude Code hook scripts
 
 ## Common commands (via `task`)
 
-```
+```text
 task setup          # install go formatters + git hooks, download deps
-task generate       # regenerate Connect-RPC code from proto (Go + TS)
+task generate       # regenerate Connect-RPC code from proto (Go)
 task fmt            # gofumpt + goimports
 task lint           # golangci-lint
 task test           # go test -race -cover ./...
