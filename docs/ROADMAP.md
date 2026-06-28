@@ -16,18 +16,21 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
 1. ✅ **Control-plane schema** — Postgres migrations: `tenants`, `sources`, `api_keys`,
    `event_schemas` + `event_properties` catalog, `identity_edges`. sqlc queries + dbgen.
-2. ⬜ **Ingestion Gateway** — `Track` / `Identify` / `Batch` Connect endpoints; API-key
+2. ✅ **Control-plane Admin API** — `cdp.admin.v1.AdminService` (Connect): create/list
+   tenants & sources, mint API keys (hashed secrets), event schema catalog, ingestion
+   health stub. Backed by sqlc; verified via integration test + HTTP smoke.
+3. ⬜ **Ingestion Gateway** — `Track` / `Identify` / `Batch` Connect endpoints; API-key
    auth, Redis rate-limit + dedup, produce to Redpanda `events.raw`, archive to MinIO.
-3. ⬜ **Processor** — consume `events.raw`; schema-registry validate + auto-register;
+4. ⬜ **Processor** — consume `events.raw`; schema-registry validate + auto-register;
    identity resolution (anon ↔ user graph); write to ClickHouse + Postgres profiles;
    dead-letter on failure.
-4. ⬜ **ClickHouse schema** — events table (partitioned, tenant-scoped), materialized
+5. ⬜ **ClickHouse schema** — events table (partitioned, tenant-scoped), materialized
    views for common rollups.
-5. ⬜ **JS Web SDK** — `track` / `identify`, batching, retry, beacon on unload.
-6. ⬜ **Ops Console** — Next.js: live event inspector (SSE), source/API-key management,
+6. ⬜ **JS Web SDK** — `track` / `identify`, batching, retry, beacon on unload.
+7. ⬜ **Ops Console** — Next.js: live event inspector (SSE), source/API-key management,
    ingestion health.
-7. ⬜ **Observability** — OTel traces/metrics across services; Grafana dashboards.
-8. ⬜ **Helm charts** — per-service charts; deploy to k3d end-to-end.
+8. ⬜ **Observability** — OTel traces/metrics across services; Grafana dashboards.
+9. ⬜ **Helm charts** — per-service charts; deploy to k3d end-to-end.
 
 ## M2 — Segmentation
 

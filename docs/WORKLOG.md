@@ -15,3 +15,12 @@ Claude Code hook; session separators are added by the Stop hook.
 - goose migration 00001: tenants, sources, api_keys, event_schemas, event_properties, identity_edges.
 - sqlc queries + generated dbgen (uuid → google/uuid). pgx pool helper in internal/storage.
 - Verified: migrate up/down, sqlc generate, build, lint all green against local Postgres.
+
+## 2026-06-28 — M1.2 control-plane Admin service
+
+- Extended admin proto with tenant management (CreateTenant/ListTenants).
+- internal/apikey: secure key generation/hashing/verification (+ unit tests).
+- internal/controlplane: AdminService Connect handlers backed by sqlc dbgen.
+- cmd/controlplane: Connect server (native cleartext HTTP/2 via http.Protocols).
+- Hardened lefthook format hook to resolve gofumpt/goimports via `go env GOPATH`.
+- Verified end-to-end: integration test + live HTTP smoke (tenant → source → API key).
