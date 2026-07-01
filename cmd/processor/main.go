@@ -1,0 +1,76 @@
+// Command processor consumes events.raw, enriches each event (schema registry +
+// identity resolution in Postgres), and writes it to ClickHouse.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"github.com/mbehnasr/customer-data-platform/internal/processor"
+	"github.com/mbehnasr/customer-data-platform/internal/storage"
+	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
+	"github.com/mbehnasr/customer-data-platform/internal/version"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	if err := run(); err != nil {
+		slog.Error("processor exited", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	dsn := os.Getenv("DATABASE_URL")
+	chDSN := os.Getenv("CLICKHOUSE_DSN")
+	if dsn == "" || chDSN == "" {
+		return errors.New("DATABASE_URL and CLICKHOUSE_DSN are required")
+	}
+	ctx := context.Background()
+
+	pool, err := storage.NewPool(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("connect postgres: %w", err)
+	}
+	defer pool.Close()
+
+	ch, err := storage.NewClickHouse(ctx, chDSN)
+	if err != nil {
+		return fmt.Errorf("connect clickhouse: %w", err)
+	}
+	defer func() { _ = ch.Close() }()
+
+	sink := processor.NewClickHouseSink(ch)
+	if err := sink.EnsureSchema(ctx); err != nil {
+		return fmt.Errorf("ensure clickhouse schema: %w", err)
+	}
+
+	pipeline := processor.NewPipeline(dbgen.New(pool), sink)
+
+	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
+	topic := envOr("EVENTS_TOPIC", "events.raw")
+	group := envOr("PROCESSOR_GROUP", "cdp-processor")
+	consumer, err := processor.NewConsumer(brokers, group, topic, pipeline)
+	if err != nil {
+		return fmt.Errorf("start consumer: %w", err)
+	}
+	defer consumer.Close()
+
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	slog.Info("processor started", "version", version.Version, "topic", topic, "group", group)
+	return consumer.Run(stopCtx)
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}

@@ -58,3 +58,16 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-01T16:29:54Z — `deploy/local/docker-compose.yml`
 - 2026-07-01T16:40:05Z — `internal/processor/pipeline.go`
 - 2026-07-01T16:40:15Z — `internal/processor/pipeline_test.go`
+- 2026-07-01T16:42:56Z — `internal/processor/consumer.go`
+- 2026-07-01T16:42:57Z — `cmd/processor/main.go`
+- 2026-07-01T16:44:50Z — `internal/processor/consumer.go`
+
+## 2026-07-01 — M1.4 processor
+
+- internal/storage: ClickHouse connection. internal/processor: ClickHouse sink
+  (tenant-scoped MergeTree), enrichment pipeline (schema registry + identity resolution),
+  franz-go consumer group (manual commit, at-least-once, reset-to-start).
+- cmd/processor: wires Postgres + ClickHouse + Redpanda; ensures schema on startup.
+- Verified end-to-end: 3 Track events → gateway → events.raw → processor → 3 ClickHouse
+  rows + event_schemas(seen_count=3) + 3 identity_edges.
+- 2026-07-01T16:46:36Z — `docs/ROADMAP.md`

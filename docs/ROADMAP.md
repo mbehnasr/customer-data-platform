@@ -22,11 +22,11 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 3. ✅ **Ingestion Gateway** — `Track`/`Identify`/`Batch` Connect endpoints; API-key auth,
    per-tenant Redis rate-limit + dedup, produce to Redpanda `events.raw`. (MinIO raw
    archive deferred to a follow-up.)
-4. ⬜ **Processor** — consume `events.raw`; schema-registry validate + auto-register;
-   identity resolution (anon ↔ user graph); write to ClickHouse + Postgres profiles;
-   dead-letter on failure.
-5. ⬜ **ClickHouse schema** — events table (partitioned, tenant-scoped), materialized
-   views for common rollups.
+4. ✅ **Processor** — consume `events.raw`; schema-registry auto-register (+ drift);
+   identity resolution (anon ↔ user graph); write to ClickHouse. (Dedicated profiles
+   table + dead-letter topic deferred.)
+5. ✅ **ClickHouse schema** — events table (monthly-partitioned, tenant-scoped MergeTree).
+   (Materialized-view rollups deferred.)
 6. ⬜ **JS Web SDK** — `track` / `identify`, batching, retry, beacon on unload.
 7. ⬜ **Ops Console** — Next.js: live event inspector (SSE), source/API-key management,
    ingestion health.
