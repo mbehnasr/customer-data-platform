@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button, Card, Input } from "@/components/ui";
+import { Badge, Button, Card, Input } from "@/components/ui";
 import type { Source, Tenant } from "@/gen/cdp/admin/v1/admin_pb";
 import {
   useCreateApiKey,
@@ -19,14 +19,21 @@ export default function Home() {
   const selectedTenant = tenants.data?.tenants.find((t) => t.id === selected) ?? null;
 
   return (
-    <main className="mx-auto max-w-5xl p-8">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold">CDP Console</h1>
-        <p className="text-sm text-neutral-500">Manage workspaces, sources, API keys, and the event catalog.</p>
+    <>
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-[#faf9f5]/80 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#c96442] text-sm font-bold text-white">
+              C
+            </span>
+            <span className="font-semibold tracking-tight">CDP Console</span>
+          </div>
+          <span className="text-xs text-stone-500">Customer Data Platform</span>
+        </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[280px_1fr]">
-        <WorkspaceList
+      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-8 md:grid-cols-[260px_1fr]">
+        <WorkspaceSidebar
           tenants={tenants.data?.tenants ?? []}
           loading={tenants.isLoading}
           selected={selected}
@@ -40,18 +47,21 @@ export default function Home() {
             </>
           ) : (
             <Card>
-              <p className="text-sm text-neutral-500">
-                Select or create a workspace to manage its sources, keys, and events.
-              </p>
+              <div className="flex flex-col items-center justify-center gap-1 py-10 text-center">
+                <p className="text-sm font-medium text-stone-700">No workspace selected</p>
+                <p className="text-sm text-stone-500">
+                  Pick a workspace on the left, or create one to manage its sources and keys.
+                </p>
+              </div>
             </Card>
           )}
         </div>
-      </div>
-    </main>
+      </main>
+    </>
   );
 }
 
-function WorkspaceList({
+function WorkspaceSidebar({
   tenants,
   loading,
   selected,
@@ -66,28 +76,33 @@ function WorkspaceList({
   const [name, setName] = useState("");
 
   return (
-    <Card title="Workspaces">
-      {loading && <p className="text-sm text-neutral-500">Loading…</p>}
-      <ul className="space-y-1">
-        {tenants.map((t) => (
-          <li key={t.id}>
+    <aside className="space-y-3">
+      <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-stone-500">
+        Workspaces
+      </h2>
+      <nav className="space-y-1">
+        {loading && <p className="px-1 text-sm text-stone-400">Loading…</p>}
+        {tenants.map((t) => {
+          const active = selected === t.id;
+          return (
             <button
+              key={t.id}
               onClick={() => onSelect(t.id)}
-              className={`w-full rounded-md px-3 py-2 text-left text-sm ${
-                selected === t.id ? "bg-neutral-900 text-white" : "hover:bg-neutral-100"
+              className={`w-full rounded-lg px-3 py-2 text-left outline-none transition ${
+                active
+                  ? "bg-[#f3e6df] ring-1 ring-[#c96442]/40"
+                  : "hover:bg-stone-100"
               }`}
             >
-              <div className="font-medium">{t.name}</div>
-              <div className={`text-xs ${selected === t.id ? "text-neutral-300" : "text-neutral-500"}`}>
-                {t.slug}
-              </div>
+              <div className="text-sm font-medium text-stone-800">{t.name}</div>
+              <div className="text-xs text-stone-500">{t.slug}</div>
             </button>
-          </li>
-        ))}
-      </ul>
+          );
+        })}
+      </nav>
 
       <form
-        className="mt-4 space-y-2 border-t pt-4"
+        className="space-y-2 border-t border-stone-200 pt-3"
         onSubmit={(e) => {
           e.preventDefault();
           const trimmed = name.trim();
@@ -96,13 +111,13 @@ function WorkspaceList({
           create.mutate({ name: trimmed, slug }, { onSuccess: () => setName("") });
         }}
       >
-        <Input placeholder="New workspace name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input placeholder="New workspace" value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit" disabled={create.isPending} className="w-full">
           {create.isPending ? "Creating…" : "Create workspace"}
         </Button>
         {create.error && <p className="text-xs text-red-600">{String(create.error)}</p>}
       </form>
-    </Card>
+    </aside>
   );
 }
 
@@ -113,15 +128,19 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
   const [kind, setKind] = useState("web");
 
   return (
-    <Card title={`Sources — ${tenant.name}`}>
-      {sources.isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
-      <ul className="space-y-3">
-        {sources.data?.sources.length === 0 && <li className="text-sm text-neutral-500">No sources yet.</li>}
+    <Card title={`Sources · ${tenant.name}`}>
+      {sources.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+      <ul className="space-y-2.5">
+        {sources.data?.sources.length === 0 && (
+          <li className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+            No sources yet — add one below to start ingesting.
+          </li>
+        )}
         {sources.data?.sources.map((s) => <SourceRow key={s.id} source={s} />)}
       </ul>
 
       <form
-        className="mt-4 flex flex-wrap gap-2 border-t pt-4"
+        className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -137,14 +156,14 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
         <select
           value={kind}
           onChange={(e) => setKind(e.target.value)}
-          className="rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm"
+          className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#c96442] focus:ring-2 focus:ring-[#c96442]/20"
         >
           <option value="web">web</option>
           <option value="ios">ios</option>
           <option value="android">android</option>
           <option value="server">server</option>
         </select>
-        <Button type="submit" disabled={createSource.isPending}>
+        <Button type="submit" variant="secondary" disabled={createSource.isPending}>
           Add source
         </Button>
       </form>
@@ -157,13 +176,14 @@ function SourceRow({ source }: { source: Source }) {
   const [secret, setSecret] = useState<string | null>(null);
 
   return (
-    <li className="rounded-md border p-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="font-medium">{source.name}</div>
-          <div className="text-xs text-neutral-500">{source.kind}</div>
+    <li className="rounded-lg border border-stone-200 p-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="font-medium text-stone-800">{source.name}</span>
+          <Badge className="bg-stone-100 text-stone-600">{source.kind}</Badge>
         </div>
         <Button
+          variant="secondary"
           onClick={() =>
             createKey.mutate(source.id, { onSuccess: (r) => setSecret(r.apiKey?.secret ?? "") })
           }
@@ -173,9 +193,13 @@ function SourceRow({ source }: { source: Source }) {
         </Button>
       </div>
       {secret && (
-        <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3">
-          <p className="text-xs font-medium text-amber-800">Copy this key now — it is shown only once.</p>
-          <code className="mt-1 block break-all rounded bg-white px-2 py-1 text-xs">{secret}</code>
+        <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+          <p className="text-xs font-medium text-amber-800">
+            Copy this key now — it is shown only once.
+          </p>
+          <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 text-xs text-stone-800">
+            {secret}
+          </code>
         </div>
       )}
     </li>
@@ -187,25 +211,28 @@ function SchemasPanel({ tenantId }: { tenantId: string }) {
 
   return (
     <Card title="Event schema catalog">
-      {schemas.isLoading && <p className="text-sm text-neutral-500">Loading…</p>}
+      {schemas.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
       {schemas.data?.schemas.length === 0 && (
-        <p className="text-sm text-neutral-500">No events seen yet — send one through the gateway.</p>
+        <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          No events seen yet — send one through the gateway.
+        </p>
       )}
-      <ul className="space-y-2">
+      <ul className="space-y-2.5">
         {schemas.data?.schemas.map((s) => (
-          <li key={s.eventName} className="rounded-md border p-3">
+          <li key={s.eventName} className="rounded-lg border border-stone-200 p-3.5">
             <div className="flex items-center justify-between">
-              <span className="font-medium">{s.eventName}</span>
-              <span className="text-xs text-neutral-500">{s.seenCount.toString()} seen</span>
+              <span className="font-medium text-stone-800">{s.eventName}</span>
+              <Badge className="bg-[#f3e6df] text-[#b5563a]">{s.seenCount.toString()} seen</Badge>
             </div>
             {s.properties.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1">
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {s.properties.map((p) => (
                   <span
                     key={p.name}
-                    className="rounded bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600"
+                    className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
                   >
-                    {p.name}: {p.type}
+                    {p.name}
+                    <span className="text-stone-400"> : {p.type}</span>
                   </span>
                 ))}
               </div>

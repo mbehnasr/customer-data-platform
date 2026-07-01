@@ -3,5 +3,9 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+::selection {
+  background: #f3e6df;
 }
