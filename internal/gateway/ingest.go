@@ -1,0 +1,168 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/google/uuid"
+
+	ingestv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1"
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
+	"github.com/mbehnasr/customer-data-platform/internal/event"
+)
+
+// IngestHandler implements ingestv1connect.IngestServiceHandler. The authenticated
+// tenant/source are read from the request context (see NewAuthInterceptor).
+type IngestHandler struct {
+	producer *Producer
+	deduper  *Deduper
+	limiter  *RateLimiter
+}
+
+var _ ingestv1connect.IngestServiceHandler = (*IngestHandler)(nil)
+
+// NewIngestHandler wires the producer, deduper, and rate limiter.
+func NewIngestHandler(p *Producer, d *Deduper, rl *RateLimiter) *IngestHandler {
+	return &IngestHandler{producer: p, deduper: d, limiter: rl}
+}
+
+// Track records a single behavioral event.
+func (h *IngestHandler) Track(
+	ctx context.Context, req *connect.Request[ingestv1.TrackRequest],
+) (*connect.Response[ingestv1.TrackResponse], error) {
+	tenant, source, err := h.gate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ev := req.Msg.GetEvent()
+	if ev == nil || ev.GetName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("event name is required"))
+	}
+	eventID := ev.GetEventId()
+	if eventID == "" {
+		eventID = uuid.NewString()
+	}
+	dup, err := h.deduper.Seen(ctx, tenant, eventID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	if dup {
+		// Idempotent: a previously accepted event id is acknowledged, not re-produced.
+		return connect.NewResponse(&ingestv1.TrackResponse{EventId: eventID, Accepted: false}), nil
+	}
+	if err := h.producer.Produce(ctx, trackEnvelope(tenant, source, ev, eventID)); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewResponse(&ingestv1.TrackResponse{EventId: eventID, Accepted: true}), nil
+}
+
+// Identify associates traits with a user and links anonymous ids.
+func (h *IngestHandler) Identify(
+	ctx context.Context, req *connect.Request[ingestv1.IdentifyRequest],
+) (*connect.Response[ingestv1.IdentifyResponse], error) {
+	tenant, source, err := h.gate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	msg := req.Msg
+	if msg.GetUserId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("user_id is required"))
+	}
+	var traits map[string]any
+	if msg.GetTraits() != nil {
+		traits = msg.GetTraits().AsMap()
+	}
+	env := event.Envelope{
+		Type:        event.TypeIdentify,
+		TenantID:    tenant.String(),
+		SourceID:    source.String(),
+		EventID:     uuid.NewString(),
+		AnonymousID: msg.GetAnonymousId(),
+		UserID:      msg.GetUserId(),
+		Properties:  traits,
+		ReceivedAt:  time.Now().UTC(),
+	}
+	if err := h.producer.Produce(ctx, env); err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewResponse(&ingestv1.IdentifyResponse{Accepted: true}), nil
+}
+
+// Batch ingests multiple events, reporting per-event acceptance.
+func (h *IngestHandler) Batch(
+	ctx context.Context, req *connect.Request[ingestv1.BatchRequest],
+) (*connect.Response[ingestv1.BatchResponse], error) {
+	tenant, source, err := h.gate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var accepted, rejected uint32
+	var errs []string
+	for _, ev := range req.Msg.GetEvents() {
+		if ev.GetName() == "" {
+			rejected++
+			errs = append(errs, "missing event name")
+			continue
+		}
+		eventID := ev.GetEventId()
+		if eventID == "" {
+			eventID = uuid.NewString()
+		}
+		dup, derr := h.deduper.Seen(ctx, tenant, eventID)
+		if derr != nil {
+			rejected++
+			errs = append(errs, derr.Error())
+			continue
+		}
+		if dup {
+			accepted++
+			continue
+		}
+		if perr := h.producer.Produce(ctx, trackEnvelope(tenant, source, ev, eventID)); perr != nil {
+			rejected++
+			errs = append(errs, perr.Error())
+			continue
+		}
+		accepted++
+	}
+	return connect.NewResponse(&ingestv1.BatchResponse{Accepted: accepted, Rejected: rejected, Errors: errs}), nil
+}
+
+// gate resolves the authenticated tenant/source and enforces the rate limit.
+func (h *IngestHandler) gate(ctx context.Context) (tenant, source uuid.UUID, err error) {
+	tenant, ok := TenantFromContext(ctx)
+	if !ok {
+		return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeUnauthenticated, ErrUnauthenticated)
+	}
+	source, _ = SourceFromContext(ctx)
+	allowed, lerr := h.limiter.Allow(ctx, tenant)
+	if lerr != nil {
+		return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeInternal, lerr)
+	}
+	if !allowed {
+		return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeResourceExhausted, errors.New("rate limit exceeded"))
+	}
+	return tenant, source, nil
+}
+
+func trackEnvelope(tenant, source uuid.UUID, ev *ingestv1.Event, eventID string) event.Envelope {
+	env := event.Envelope{
+		Type:        event.TypeTrack,
+		TenantID:    tenant.String(),
+		SourceID:    source.String(),
+		EventID:     eventID,
+		Name:        ev.GetName(),
+		AnonymousID: ev.GetAnonymousId(),
+		UserID:      ev.GetUserId(),
+		ReceivedAt:  time.Now().UTC(),
+	}
+	if ev.GetProperties() != nil {
+		env.Properties = ev.GetProperties().AsMap()
+	}
+	if ev.GetOccurredAt() != nil {
+		env.OccurredAt = ev.GetOccurredAt().AsTime()
+	}
+	return env
+}

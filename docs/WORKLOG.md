@@ -34,3 +34,8 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-06-28T23:20:36Z — `internal/gateway/producer.go`
 - 2026-06-28T23:20:44Z — `internal/gateway/producer_test.go`
 - 2026-06-28T23:21:03Z — `deploy/local/docker-compose.yml`
+- 2026-06-28T23:28:43Z — `internal/gateway/ingest.go`
+- 2026-06-28T23:29:10Z — `internal/gateway/ingest.go`
+- 2026-06-28T23:29:12Z — `internal/gateway/ingest.go`
+- 2026-06-28T23:30:13Z — `cmd/gateway/main.go`
+- 2026-06-28T23:31:33Z — `cmd/gateway/main.go`

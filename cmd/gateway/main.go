@@ -1,77 +1,123 @@
-// Command gateway is the CDP ingestion gateway.
-//
-// M0: serves health/readiness/version endpoints so the build and deploy pipeline
-// is exercisable end-to-end. M1 adds the Connect-RPC IngestService (Track/Identify/
-// Batch) with API-key auth, Redis rate-limiting + dedup, and Redpanda production.
+// Command gateway is the CDP ingestion gateway. It authenticates tenants by API key,
+// enforces per-tenant rate limits, deduplicates by event id, and produces events to
+// Redpanda (events.raw). Operational endpoints (health/readiness/version) are served
+// alongside the Connect IngestService.
 package main
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
+	"github.com/mbehnasr/customer-data-platform/internal/gateway"
+	"github.com/mbehnasr/customer-data-platform/internal/storage"
+	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	slog.SetDefault(logger)
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
+	if err := run(); err != nil {
+		slog.Error("gateway exited", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	dsn := os.Getenv("DATABASE_URL")
+	redisURL := os.Getenv("REDIS_URL")
+	if dsn == "" || redisURL == "" {
+		return errors.New("DATABASE_URL and REDIS_URL are required")
+	}
+	ctx := context.Background()
+
+	pool, err := storage.NewPool(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("connect postgres: %w", err)
+	}
+	defer pool.Close()
+
+	rdb, err := storage.NewRedis(ctx, redisURL)
+	if err != nil {
+		return fmt.Errorf("connect redis: %w", err)
+	}
+	defer func() { _ = rdb.Close() }()
+
+	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
+	producer, err := gateway.NewProducer(brokers, gateway.TopicEventsRaw)
+	if err != nil {
+		return fmt.Errorf("connect redpanda: %w", err)
+	}
+	defer producer.Close()
+
+	ingest := gateway.NewIngestHandler(
+		producer,
+		gateway.NewDeduper(rdb, 24*time.Hour),
+		gateway.NewRateLimiter(rdb, rateLimitPerMinute(), time.Minute),
+	)
+	auth := gateway.NewAuthInterceptor(dbgen.New(pool))
+	rpcPath, rpcHandler := ingestv1connect.NewIngestServiceHandler(ingest, connect.WithInterceptors(auth))
+
+	mux := http.NewServeMux()
+	mux.Handle(rpcPath, rpcHandler)
+	mux.Handle("/", newRouter())
 
 	addr := envOr("GATEWAY_ADDR", ":8080")
-
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newRouter(),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		Protocols:         protocols,
 	}
 
+	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("gateway listening", "addr", addr, "version", version.Version)
+		slog.Info("gateway listening", "addr", addr, "version", version.Version, "rpc_path", rpcPath)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("server error", "err", err)
-			os.Exit(1)
+			errCh <- err
 		}
 	}()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	<-ctx.Done()
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("serve: %w", err)
+	case <-stopCtx.Done():
+	}
 
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		slog.Error("graceful shutdown failed", "err", err)
-	}
+	return srv.Shutdown(shutdownCtx)
 }
 
-// newRouter builds the gateway HTTP handler. M1 mounts the Connect IngestService
-// (Track/Identify/Batch) here alongside the operational endpoints.
+// newRouter builds the operational endpoints (health/readiness/version).
 func newRouter() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
-
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeText(w, http.StatusOK, "ok")
-	})
-	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) {
-		writeText(w, http.StatusOK, "ready")
-	})
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, http.StatusOK, "ok") })
+	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, http.StatusOK, "ready") })
 	r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
-			"service": "gateway",
-			"version": version.Version,
-		})
+		writeJSON(w, http.StatusOK, map[string]string{"service": "gateway", "version": version.Version})
 	})
 	return r
 }
@@ -92,4 +138,14 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// rateLimitPerMinute returns the per-tenant request budget (default 6000/min ≈ 100/s).
+func rateLimitPerMinute() int64 {
+	if v := os.Getenv("GATEWAY_RATE_LIMIT_PER_MIN"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 6000
 }
