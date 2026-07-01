@@ -86,3 +86,7 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-01T17:06:22Z — `web/package.json`
 - 2026-07-01T17:07:31Z — `web/package.json`
 - 2026-07-01T17:07:55Z — `web/pnpm-workspace.yaml`
+- 2026-07-01T17:11:49Z — `web/src/lib/api.ts`
+- 2026-07-01T17:11:54Z — `web/src/components/ui.tsx`
+- 2026-07-01T17:12:39Z — `web/src/app/page.tsx`
+- 2026-07-01T17:14:00Z — `docs/ROADMAP.md`

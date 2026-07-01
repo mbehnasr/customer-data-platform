@@ -28,8 +28,8 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 5. ✅ **ClickHouse schema** — events table (monthly-partitioned, tenant-scoped MergeTree).
    (Materialized-view rollups deferred.)
 6. ⬜ **JS Web SDK** — `track` / `identify`, batching, retry, beacon on unload.
-7. ⬜ **Ops Console** — Next.js: live event inspector (SSE), source/API-key management,
-   ingestion health.
+7. 🚧 **Ops Console** — Next.js: workspace / source / API-key management (one-time secret
+   reveal) + event schema catalog. (Live SSE event inspector deferred.)
 8. ⬜ **Observability** — OTel traces/metrics across services; Grafana dashboards.
 9. ⬜ **Helm charts** — per-service charts; deploy to k3d end-to-end.
 
