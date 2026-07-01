@@ -19,8 +19,9 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 2. ✅ **Control-plane Admin API** — `cdp.admin.v1.AdminService` (Connect): create/list
    tenants & sources, mint API keys (hashed secrets), event schema catalog, ingestion
    health stub. Backed by sqlc; verified via integration test + HTTP smoke.
-3. ⬜ **Ingestion Gateway** — `Track` / `Identify` / `Batch` Connect endpoints; API-key
-   auth, Redis rate-limit + dedup, produce to Redpanda `events.raw`, archive to MinIO.
+3. ✅ **Ingestion Gateway** — `Track`/`Identify`/`Batch` Connect endpoints; API-key auth,
+   per-tenant Redis rate-limit + dedup, produce to Redpanda `events.raw`. (MinIO raw
+   archive deferred to a follow-up.)
 4. ⬜ **Processor** — consume `events.raw`; schema-registry validate + auto-register;
    identity resolution (anon ↔ user graph); write to ClickHouse + Postgres profiles;
    dead-letter on failure.

@@ -39,3 +39,15 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-06-28T23:29:12Z — `internal/gateway/ingest.go`
 - 2026-06-28T23:30:13Z — `cmd/gateway/main.go`
 - 2026-06-28T23:31:33Z — `cmd/gateway/main.go`
+
+## 2026-07-01 — M1.3 ingestion gateway
+
+- internal/gateway: API-key auth interceptor, Redis dedup + per-tenant rate limiter,
+  franz-go Redpanda producer, and Track/Identify/Batch handlers.
+- cmd/gateway: wired Postgres (key lookup) / Redis / Redpanda; Connect IngestService
+  mounted behind the auth interceptor; run() pattern for clean shutdown.
+- compose: redpanda healthcheck. CI: fixed golangci-lint-action (v6 → v7).
+- Verified end-to-end: authenticated Track → events.raw (correct envelope, tenant-keyed);
+  request with no key → HTTP 401.
+- 2026-07-01T16:20:33Z — `docs/ROADMAP.md`
+- 2026-07-01T16:20:34Z — `.env.example`
