@@ -51,3 +51,8 @@ Claude Code hook; session separators are added by the Stop hook.
   request with no key → HTTP 401.
 - 2026-07-01T16:20:33Z — `docs/ROADMAP.md`
 - 2026-07-01T16:20:34Z — `.env.example`
+- 2026-07-01T16:28:55Z — `internal/storage/clickhouse.go`
+- 2026-07-01T16:29:06Z — `internal/processor/sink.go`
+- 2026-07-01T16:29:09Z — `db/clickhouse/schema.sql`
+- 2026-07-01T16:29:16Z — `internal/processor/sink_test.go`
+- 2026-07-01T16:29:54Z — `deploy/local/docker-compose.yml`

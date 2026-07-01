@@ -82,6 +82,11 @@ services:
         hard: 262144
     volumes:
       - chdata:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user cdp --password cdp -q 'SELECT 1' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   minio:
     image: minio/minio:latest
