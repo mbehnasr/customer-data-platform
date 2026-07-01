@@ -71,3 +71,18 @@ Claude Code hook; session separators are added by the Stop hook.
 - Verified end-to-end: 3 Track events → gateway → events.raw → processor → 3 ClickHouse
   rows + event_schemas(seen_count=3) + 3 identity_edges.
 - 2026-07-01T16:46:36Z — `docs/ROADMAP.md`
+- 2026-07-01T17:01:39Z — `web/package.json`
+- 2026-07-01T17:01:42Z — `web/tsconfig.json`
+- 2026-07-01T17:01:45Z — `web/next.config.mjs`
+- 2026-07-01T17:01:46Z — `web/postcss.config.mjs`
+- 2026-07-01T17:01:47Z — `web/tailwind.config.ts`
+- 2026-07-01T17:01:48Z — `web/src/app/globals.css`
+- 2026-07-01T17:01:49Z — `web/src/app/providers.tsx`
+- 2026-07-01T17:01:52Z — `web/src/app/layout.tsx`
+- 2026-07-01T17:01:54Z — `web/src/lib/connect.ts`
+- 2026-07-01T17:01:59Z — `web/src/app/page.tsx`
+- 2026-07-01T17:02:01Z — `buf.gen.web.yaml`
+- 2026-07-01T17:02:46Z — `Taskfile.yml`
+- 2026-07-01T17:06:22Z — `web/package.json`
+- 2026-07-01T17:07:31Z — `web/package.json`
+- 2026-07-01T17:07:55Z — `web/pnpm-workspace.yaml`

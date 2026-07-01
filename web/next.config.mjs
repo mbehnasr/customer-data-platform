@@ -1,0 +1,15 @@
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  // Proxy Connect-RPC calls to the control-plane, avoiding CORS in development.
+  async rewrites() {
+    const controlplane = process.env.CONTROLPLANE_URL || "http://localhost:8090";
+    return [
+      {
+        source: "/cdp.admin.v1.AdminService/:method",
+        destination: `${controlplane}/cdp.admin.v1.AdminService/:method`,
+      },
+    ];
+  },
+};
+
+export default nextConfig;

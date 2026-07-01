@@ -110,6 +110,26 @@ tasks:
     cmds:
       - tilt down || true
 
+  web:install:
+    desc: Install ops console (web) dependencies
+    cmds:
+      - pnpm --dir web install
+
+  web:generate:
+    desc: Generate the TypeScript Connect client for the console
+    cmds:
+      - buf generate --template buf.gen.web.yaml
+
+  web:dev:
+    desc: Run the ops console dev server (needs the control-plane running)
+    cmds:
+      - pnpm --dir web dev
+
+  web:build:
+    desc: Build the ops console
+    cmds:
+      - pnpm --dir web build
+
   ci:
     desc: Run the full CI suite locally
     cmds:
