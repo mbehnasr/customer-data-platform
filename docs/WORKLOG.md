@@ -56,3 +56,5 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-01T16:29:09Z — `db/clickhouse/schema.sql`
 - 2026-07-01T16:29:16Z — `internal/processor/sink_test.go`
 - 2026-07-01T16:29:54Z — `deploy/local/docker-compose.yml`
+- 2026-07-01T16:40:05Z — `internal/processor/pipeline.go`
+- 2026-07-01T16:40:15Z — `internal/processor/pipeline_test.go`
