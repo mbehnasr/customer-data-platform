@@ -1,0 +1,17 @@
+{
+  "name": "@cdp/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lightweight browser SDK for the Customer Data Platform",
+  "main": "dist/cdp.esm.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}

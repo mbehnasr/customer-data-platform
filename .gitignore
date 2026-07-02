@@ -10,6 +10,7 @@ coverage.*
 /gen/
 /web/src/gen/
 /internal/storage/dbgen/
+/sdk/js/dist/
 
 # Node / frontend
 node_modules/

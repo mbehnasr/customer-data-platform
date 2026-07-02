@@ -104,3 +104,14 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-01T17:40:21Z — `web/src/app/page.tsx`
 - 2026-07-01T17:40:22Z — `web/src/app/page.tsx`
 - 2026-07-01T17:43:12Z — `web/src/app/icon.svg`
+- 2026-07-02T15:13:19Z — `sdk/js/package.json`
+- 2026-07-02T15:13:20Z — `sdk/js/tsconfig.json`
+- 2026-07-02T15:13:24Z — `sdk/js/src/storage.ts`
+- 2026-07-02T15:13:56Z — `sdk/js/src/client.ts`
+- 2026-07-02T15:13:58Z — `sdk/js/src/index.ts`
+- 2026-07-02T15:14:01Z — `sdk/js/build.mjs`
+- 2026-07-02T15:14:13Z — `sdk/js/test/client.test.mjs`
+- 2026-07-02T15:14:41Z — `sdk/js/pnpm-workspace.yaml`
+- 2026-07-02T15:15:13Z — `.gitignore`
+- 2026-07-02T15:17:29Z — `sdk/js/build.mjs`
+- 2026-07-02T15:17:30Z — `sdk/js/package.json`
