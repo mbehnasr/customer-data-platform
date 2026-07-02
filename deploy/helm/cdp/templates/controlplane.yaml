@@ -1,0 +1,55 @@
+{{- if .Values.controlplane.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: controlplane
+  labels:
+    app: controlplane
+    app.kubernetes.io/part-of: cdp
+spec:
+  replicas: {{ .Values.controlplane.replicas }}
+  selector:
+    matchLabels:
+      app: controlplane
+  template:
+    metadata:
+      labels:
+        app: controlplane
+    spec:
+      containers:
+        - name: controlplane
+          image: {{ include "cdp.image" (dict "repo" .Values.controlplane.image "root" .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.controlplane.port }}
+          envFrom:
+            - configMapRef:
+                name: cdp-config
+          env:
+            - name: CONTROLPLANE_ADDR
+              value: ":{{ .Values.controlplane.port }}"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.controlplane.port }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ .Values.controlplane.port }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: controlplane
+  labels:
+    app: controlplane
+spec:
+  selector:
+    app: controlplane
+  ports:
+    - name: http
+      port: {{ .Values.controlplane.port }}
+      targetPort: {{ .Values.controlplane.port }}
+{{- end }}

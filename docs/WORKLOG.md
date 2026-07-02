@@ -131,3 +131,13 @@ Claude Code hook; session separators are added by the Stop hook.
 - example/index.html demo page + README; Taskfile sdk:* tasks.
 - Verified in a real headless browser: SDK → gateway (CORS preflight 204 + POST 200)
   → processor → catalog (product_viewed=6, add_to_cart=6).
+- 2026-07-02T16:26:53Z — `db/migrations/embed.go`
+- 2026-07-02T16:27:08Z — `internal/storage/migrate.go`
+- 2026-07-02T16:27:31Z — `cmd/controlplane/main.go`
+- 2026-07-02T16:29:00Z — `db/migrations/embed.go`
+- 2026-07-02T16:32:13Z — `deploy/helm/cdp/values.yaml`
+- 2026-07-02T16:32:28Z — `deploy/helm/cdp/templates/_helpers.tpl`
+- 2026-07-02T16:33:03Z — `deploy/helm/cdp/templates/config.yaml`
+- 2026-07-02T16:33:09Z — `deploy/helm/cdp/templates/gateway.yaml`
+- 2026-07-02T16:33:13Z — `deploy/helm/cdp/templates/controlplane.yaml`
+- 2026-07-02T16:33:16Z — `deploy/helm/cdp/templates/processor.yaml`

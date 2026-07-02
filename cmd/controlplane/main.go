@@ -1,10 +1,12 @@
 // Command controlplane serves the cdp.admin.v1.AdminService over Connect-RPC
-// (Connect, gRPC, and gRPC-Web), backed by the Postgres control-plane schema.
+// (Connect, gRPC, and gRPC-Web), backed by the Postgres control-plane schema. It
+// applies any pending database migrations on startup.
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	migrations "github.com/mbehnasr/customer-data-platform/db/migrations"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
@@ -20,17 +23,27 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
-
-	ctx := context.Background()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		slog.Error("DATABASE_URL is required")
+	if err := run(); err != nil {
+		slog.Error("controlplane exited", "err", err)
 		os.Exit(1)
 	}
+}
+
+func run() error {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	ctx := context.Background()
+
+	if err := storage.RunMigrations(ctx, dsn, migrations.FS); err != nil {
+		return fmt.Errorf("run migrations: %w", err)
+	}
+	slog.Info("migrations applied")
+
 	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
-		slog.Error("connect postgres", "err", err)
-		os.Exit(1)
+		return fmt.Errorf("connect postgres: %w", err)
 	}
 	defer pool.Close()
 
@@ -54,24 +67,26 @@ func main() {
 		Protocols:         protocols,
 	}
 
+	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("controlplane listening", "addr", addr, "version", version.Version, "rpc_path", path)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("server error", "err", err)
-			os.Exit(1)
+			errCh <- err
 		}
 	}()
 
 	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	<-stopCtx.Done()
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("serve: %w", err)
+	case <-stopCtx.Done():
+	}
 
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		slog.Error("graceful shutdown failed", "err", err)
-	}
+	return srv.Shutdown(shutdownCtx)
 }
 
 func envOr(key, def string) string {

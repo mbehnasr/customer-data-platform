@@ -1,22 +1,42 @@
-# Default values for the CDP umbrella chart.
+# Default values for the CDP services chart.
+# Dependencies (Postgres/Redis/Redpanda/ClickHouse) are deployed separately; see
+# deploy/local/k8s/deps.yaml for the local k3d set.
+
+image:
+  registry: ko.local # ko --local publishes images here
+  tag: dev
+  pullPolicy: IfNotPresent
+
+# Connection strings to the in-cluster dependencies (injected into every service).
+config:
+  DATABASE_URL: "postgres://cdp:cdp@postgres:5432/cdp?sslmode=disable"
+  REDIS_URL: "redis://redis:6379/0"
+  REDPANDA_BROKERS: "redpanda:9092"
+  CLICKHOUSE_DSN: "clickhouse://cdp:cdp@clickhouse:9000/cdp"
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 48Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
 gateway:
   enabled: true
-  image:
-    repository: cdp-gateway
-    tag: "0.1.0"
-    pullPolicy: IfNotPresent
-  replicas: 2
+  image: gateway
+  replicas: 1
   port: 8080
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      cpu: 500m
-      memory: 256Mi
+  corsOrigins: "*"
 
-# Placeholders for M1 services — filled in as they are built.
-processor:
-  enabled: false
 controlplane:
-  enabled: false
+  enabled: true
+  image: controlplane
+  replicas: 1
+  port: 8090
+
+processor:
+  enabled: true
+  image: processor
+  replicas: 1
+  group: cdp-processor
