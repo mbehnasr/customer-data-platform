@@ -21,6 +21,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/rs/cors"
 
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/gateway"
@@ -82,7 +83,7 @@ func run() error {
 	protocols.SetUnencryptedHTTP2(true)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           withCORS(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		Protocols:         protocols,
 	}
@@ -138,6 +139,21 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// withCORS allows browser SDKs to call the ingestion endpoints cross-origin. Allowed
+// origins come from GATEWAY_CORS_ORIGINS (comma-separated); default "*" for dev.
+func withCORS(next http.Handler) http.Handler {
+	origins := []string{"*"}
+	if v := os.Getenv("GATEWAY_CORS_ORIGINS"); v != "" {
+		origins = strings.Split(v, ",")
+	}
+	return cors.New(cors.Options{
+		AllowedOrigins: origins,
+		AllowedMethods: []string{http.MethodPost, http.MethodOptions},
+		AllowedHeaders: []string{"Content-Type", "Authorization", "Connect-Protocol-Version", "Connect-Timeout-Ms"},
+		MaxAge:         7200,
+	}).Handler(next)
 }
 
 // rateLimitPerMinute returns the per-tenant request budget (default 6000/min ≈ 100/s).

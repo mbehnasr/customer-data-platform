@@ -115,3 +115,19 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-02T15:15:13Z — `.gitignore`
 - 2026-07-02T15:17:29Z — `sdk/js/build.mjs`
 - 2026-07-02T15:17:30Z — `sdk/js/package.json`
+- 2026-07-02T15:20:01Z — `cmd/gateway/main.go`
+- 2026-07-02T15:20:22Z — `cmd/gateway/main.go`
+- 2026-07-02T15:20:41Z — `cmd/gateway/main.go`
+- 2026-07-02T15:23:30Z — `sdk/js/example/index.html`
+- 2026-07-02T15:23:56Z — `sdk/js/README.md`
+- 2026-07-02T15:23:59Z — `Taskfile.yml`
+- 2026-07-02T15:29:16Z — `docs/ROADMAP.md`
+
+## 2026-07-02 — M1.6 JS Web SDK
+
+- sdk/js: own lightweight browser SDK (init/track/identify, persisted anon id, batching,
+  retry, keepalive flush); esbuild ESM + IIFE bundle + tsc types; node:test units.
+- gateway: CORS middleware (rs/cors) for cross-origin browser ingestion.
+- example/index.html demo page + README; Taskfile sdk:* tasks.
+- Verified in a real headless browser: SDK → gateway (CORS preflight 204 + POST 200)
+  → processor → catalog (product_viewed=6, add_to_cart=6).

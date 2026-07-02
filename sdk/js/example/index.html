@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CDP SDK demo</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #faf9f5;
+        color: #1c1917;
+        max-width: 640px;
+        margin: 40px auto;
+        padding: 0 20px;
+      }
+      h1 { margin-bottom: 4px; }
+      p.sub { color: #78716c; margin-top: 0; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+      input {
+        flex: 1;
+        min-width: 180px;
+        padding: 8px 10px;
+        border: 1px solid #d6d3d1;
+        border-radius: 8px;
+      }
+      button {
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 8px;
+        background: #c96442;
+        color: #fff;
+        cursor: pointer;
+      }
+      button.secondary { background: #fff; color: #1c1917; border: 1px solid #d6d3d1; }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      pre {
+        background: #fff;
+        border: 1px solid #e7e5e4;
+        border-radius: 8px;
+        padding: 12px;
+        min-height: 120px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>CDP SDK demo</h1>
+    <p class="sub">Fires real events at the ingestion gateway using the browser SDK.</p>
+
+    <div class="row">
+      <input id="key" placeholder="write key (cdp_prefix.secret)" />
+      <input id="endpoint" placeholder="gateway URL" value="http://localhost:8080" />
+      <button id="init">Init</button>
+    </div>
+    <div class="row">
+      <button id="track-view" class="secondary" disabled>track product_viewed</button>
+      <button id="track-cart" class="secondary" disabled>track add_to_cart</button>
+      <button id="identify" class="secondary" disabled>identify user</button>
+      <button id="flush" disabled>flush</button>
+    </div>
+    <pre id="log"></pre>
+
+    <script src="../dist/cdp.global.js"></script>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const $ = (id) => document.getElementById(id);
+      const log = (m) => { $("log").textContent += m + "\n"; };
+      let cdp = null;
+
+      function enable(on) {
+        ["track-view", "track-cart", "identify", "flush"].forEach((id) => ($(id).disabled = !on));
+      }
+      function doInit() {
+        const writeKey = $("key").value.trim();
+        const endpoint = $("endpoint").value.trim() || location.origin;
+        if (!writeKey) { log("enter a write key first"); return; }
+        cdp = CDP.init({ writeKey, endpoint, flushIntervalMs: 1000, batchSize: 5 });
+        window.__cdp = cdp; // exposed for automation
+        enable(true);
+        log("initialized → " + endpoint);
+      }
+
+      $("init").onclick = doInit;
+      $("track-view").onclick = () => { cdp.track("product_viewed", { sku: "DEMO-1", price: 29.99 }); log("track product_viewed"); };
+      $("track-cart").onclick = () => { cdp.track("add_to_cart", { sku: "DEMO-1", qty: 1 }); log("track add_to_cart"); };
+      $("identify").onclick = async () => { await cdp.identify("demo-user", { plan: "pro" }); log("identify demo-user"); };
+      $("flush").onclick = async () => { try { await cdp.flush(); log("flushed"); } catch (e) { log("flush error: " + e.message); } };
+
+      // Auto-init from query params so the page can be driven headlessly.
+      if (params.get("key")) {
+        $("key").value = params.get("key");
+        if (params.get("endpoint")) $("endpoint").value = params.get("endpoint");
+        doInit();
+      }
+    </script>
+  </body>
+</html>

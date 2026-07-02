@@ -130,6 +130,21 @@ tasks:
     cmds:
       - pnpm --dir web build
 
+  sdk:install:
+    desc: Install JS SDK dependencies
+    cmds:
+      - pnpm --dir sdk/js install
+
+  sdk:build:
+    desc: Build the JS SDK bundles (ESM + IIFE + types)
+    cmds:
+      - pnpm --dir sdk/js build
+
+  sdk:test:
+    desc: Build and unit-test the JS SDK
+    cmds:
+      - pnpm --dir sdk/js test
+
   ci:
     desc: Run the full CI suite locally
     cmds:
