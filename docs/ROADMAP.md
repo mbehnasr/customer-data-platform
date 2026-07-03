@@ -32,7 +32,9 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 7. 🚧 **Ops Console** — Next.js: workspace / source / API-key management (one-time secret
    reveal) + event schema catalog. (Live SSE event inspector deferred.)
 8. ⬜ **Observability** — OTel traces/metrics across services; Grafana dashboards.
-9. ⬜ **Helm charts** — per-service charts; deploy to k3d end-to-end.
+9. ✅ **Helm charts** — one chart for all services + in-cluster deps manifests;
+   control-plane self-applies embedded migrations. Deployed to k3d and verified
+   end-to-end (event → in-cluster gateway → processor → catalog).
 
 ## M2 — Segmentation
 

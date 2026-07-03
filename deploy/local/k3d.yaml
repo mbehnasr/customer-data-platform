@@ -3,13 +3,4 @@ kind: Simple
 metadata:
   name: cdp
 servers: 1
-agents: 2
-ports:
-  - port: 8080:80
-    nodeFilters:
-      - loadbalancer
-registries:
-  create:
-    name: cdp-registry
-    host: "0.0.0.0"
-    hostPort: "5050"
+agents: 1

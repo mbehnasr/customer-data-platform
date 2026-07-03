@@ -141,3 +141,16 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-02T16:33:09Z — `deploy/helm/cdp/templates/gateway.yaml`
 - 2026-07-02T16:33:13Z — `deploy/helm/cdp/templates/controlplane.yaml`
 - 2026-07-02T16:33:16Z — `deploy/helm/cdp/templates/processor.yaml`
+- 2026-07-02T16:35:41Z — `deploy/local/k8s/deps.yaml`
+- 2026-07-02T16:36:33Z — `deploy/local/k3d.yaml`
+- 2026-07-03T16:37:12Z — `deploy/local/k8s/deps.yaml`
+
+## 2026-07-03 — M1.8 Helm deploy to k3d
+
+- Helm chart deploys gateway + controlplane + processor (config ConfigMap, ko.local
+  images); control-plane self-applies embedded goose migrations on boot.
+- deploy/local/k8s/deps.yaml: in-cluster Postgres/Redis/Redpanda/ClickHouse (redpanda
+  uses `args:` so the image entrypoint is preserved).
+- Verified live on k3d: ko-built images imported, `helm install`, all pods Running,
+  full end-to-end (tenant → key → 4 events → in-cluster pipeline → catalog signup=4).
+- 2026-07-03T16:44:22Z — `docs/ROADMAP.md`
