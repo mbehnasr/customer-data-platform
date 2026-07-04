@@ -31,7 +31,10 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
    flush; ESM + `<script>` bundle. Gateway CORS. Verified browser → gateway → catalog.
 7. 🚧 **Ops Console** — Next.js: workspace / source / API-key management (one-time secret
    reveal) + event schema catalog. (Live SSE event inspector deferred.)
-8. ⬜ **Observability** — OTel traces/metrics across services; Grafana dashboards.
+8. ✅ **Observability** — OpenTelemetry metrics (Prometheus `/metrics`) + optional OTLP
+   traces across all services; `cdp.events.ingested`/`cdp.events.processed` counters +
+   otelhttp RED metrics. Prometheus + Grafana stack (`deploy/local/k8s/observability.yaml`)
+   with a CDP dashboard. Metrics live-verified in-cluster.
 9. ✅ **Helm charts** — one chart for all services + in-cluster deps manifests;
    control-plane self-applies embedded migrations. Deployed to k3d and verified
    end-to-end (event → in-cluster gateway → processor → catalog).

@@ -145,6 +145,16 @@ tasks:
     cmds:
       - pnpm --dir sdk/js test
 
+  obs:up:
+    desc: Deploy Prometheus + Grafana to the local cluster
+    cmds:
+      - kubectl apply -f deploy/local/k8s/observability.yaml
+
+  obs:down:
+    desc: Remove the observability stack
+    cmds:
+      - kubectl delete -f deploy/local/k8s/observability.yaml
+
   ci:
     desc: Run the full CI suite locally
     cmds:

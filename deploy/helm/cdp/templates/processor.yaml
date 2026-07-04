@@ -15,11 +15,17 @@ spec:
     metadata:
       labels:
         app: processor
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8091"
+        prometheus.io/path: /metrics
     spec:
       containers:
         - name: processor
           image: {{ include "cdp.image" (dict "repo" .Values.processor.image "root" .) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8091
           envFrom:
             - configMapRef:
                 name: cdp-config
