@@ -1,0 +1,37 @@
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels:
+    app: worker
+    app.kubernetes.io/part-of: cdp
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8092"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: worker
+          image: {{ include "cdp.image" (dict "repo" .Values.worker.image "root" .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8092
+          envFrom:
+            - configMapRef:
+                name: cdp-config
+          env:
+            - name: WORKER_GROUP
+              value: {{ .Values.worker.group | quote }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+{{- end }}

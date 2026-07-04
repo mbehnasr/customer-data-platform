@@ -40,3 +40,9 @@ processor:
   image: processor
   replicas: 1
   group: cdp-processor
+
+worker:
+  enabled: true
+  image: worker
+  replicas: 1
+  group: cdp-worker

@@ -277,3 +277,8 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T20:41:47Z — `proto/cdp/campaign/v1/campaign.proto`
 - 2026-07-04T20:42:50Z — `internal/controlplane/campaigns.go`
 - 2026-07-04T20:43:09Z — `cmd/controlplane/main.go`
+- 2026-07-04T20:45:00Z — `internal/worker/worker.go`
+- 2026-07-04T20:45:19Z — `internal/worker/consumer.go`
+- 2026-07-04T20:45:31Z — `cmd/worker/main.go`
+- 2026-07-04T20:45:45Z — `deploy/helm/cdp/templates/worker.yaml`
+- 2026-07-04T20:45:57Z — `deploy/helm/cdp/values.yaml`
