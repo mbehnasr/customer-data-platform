@@ -26,6 +26,9 @@ DELETE FROM segment_members WHERE segment_id = $1;
 -- name: InsertSegmentMembers :copyfrom
 INSERT INTO segment_members (segment_id, tenant_id, user_id) VALUES ($1, $2, $3);
 
+-- name: ListSegmentMemberIDs :many
+SELECT user_id FROM segment_members WHERE segment_id = $1;
+
 -- name: AddSegmentMember :execrows
 INSERT INTO segment_members (segment_id, tenant_id, user_id)
 VALUES ($1, $2, $3)

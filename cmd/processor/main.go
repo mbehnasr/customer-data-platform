@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/processor"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
@@ -86,11 +87,21 @@ func run() error {
 		return fmt.Errorf("ensure clickhouse schema: %w", err)
 	}
 
+	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
+
+	// Membership changes publish enter/exit transitions for the campaign worker.
+	transitions, err := segment.NewKafkaTransitions(
+		brokers, envOr("TRANSITIONS_TOPIC", event.TopicSegmentTransitions),
+	)
+	if err != nil {
+		return fmt.Errorf("transitions producer: %w", err)
+	}
+	defer transitions.Close()
+
 	q := dbgen.New(pool)
-	rt := processor.NewRealtimeSegments(segment.New(pool, ch), q)
+	rt := processor.NewRealtimeSegments(segment.New(pool, ch).WithTransitions(transitions), q)
 	pipeline := processor.NewPipeline(q, sink, rt)
 
-	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
 	topic := envOr("EVENTS_TOPIC", "events.raw")
 	dlqTopic := envOr("EVENTS_DLQ_TOPIC", processor.TopicEventsDLQ)
 	group := envOr("PROCESSOR_GROUP", "cdp-processor")

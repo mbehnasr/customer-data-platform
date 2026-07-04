@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	segmentv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1"
+	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 )
 
@@ -63,8 +64,10 @@ func (e *Evaluator) EvaluateUser(ctx context.Context, seg dbgen.Segment, userID 
 	}
 	if changed {
 		delta := int64(-1)
+		kind := event.TransitionExit
 		if match {
 			delta = 1
+			kind = event.TransitionEnter
 		}
 		if berr := q.BumpSegmentMemberCount(ctx, dbgen.BumpSegmentMemberCountParams{
 			ID:    seg.ID,
@@ -72,6 +75,7 @@ func (e *Evaluator) EvaluateUser(ctx context.Context, seg dbgen.Segment, userID 
 		}); berr != nil {
 			return false, false, fmt.Errorf("bump member count: %w", berr)
 		}
+		e.publishTransition(ctx, seg, userID, kind)
 	}
 	return changed, match, nil
 }

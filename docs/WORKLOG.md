@@ -263,3 +263,17 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T20:04:08Z — `internal/live/broker.go`
 - 2026-07-04T20:07:45Z — `docs/ROADMAP.md`
 - 2026-07-04T20:07:52Z — `docs/ROADMAP.md`
+- 2026-07-04T20:37:18Z — `internal/event/transition.go`
+- 2026-07-04T20:37:24Z — `internal/segment/transitions.go`
+- 2026-07-04T20:37:40Z — `db/queries/segments.sql`
+- 2026-07-04T20:37:58Z — `internal/segment/evaluator.go`
+- 2026-07-04T20:38:38Z — `internal/segment/evaluator.go`
+- 2026-07-04T20:38:41Z — `internal/segment/evaluator.go`
+- 2026-07-04T20:38:56Z — `internal/segment/realtime.go`
+- 2026-07-04T20:39:45Z — `cmd/processor/main.go`
+- 2026-07-04T20:40:17Z — `cmd/controlplane/main.go`
+- 2026-07-04T20:41:04Z — `db/migrations/00005_campaigns.sql`
+- 2026-07-04T20:41:12Z — `db/queries/campaigns.sql`
+- 2026-07-04T20:41:47Z — `proto/cdp/campaign/v1/campaign.proto`
+- 2026-07-04T20:42:50Z — `internal/controlplane/campaigns.go`
+- 2026-07-04T20:43:09Z — `cmd/controlplane/main.go`

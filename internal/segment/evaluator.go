@@ -6,8 +6,10 @@ package segment
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5"
@@ -17,14 +19,16 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	segmentv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1"
+	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 )
 
 // Evaluator recomputes segment membership on demand.
 type Evaluator struct {
-	pool      *pgxpool.Pool
-	ch        driver.Conn
-	evaluated metric.Int64Counter
+	pool        *pgxpool.Pool
+	ch          driver.Conn
+	transitions TransitionPublisher // optional: enter/exit records for campaigns
+	evaluated   metric.Int64Counter
 }
 
 // New builds an evaluator over the control-plane pool and a ClickHouse connection.
@@ -34,6 +38,32 @@ func New(pool *pgxpool.Pool, ch driver.Conn) *Evaluator {
 		metric.WithDescription("Segment membership evaluations"),
 	)
 	return &Evaluator{pool: pool, ch: ch, evaluated: evaluated}
+}
+
+// WithTransitions makes the evaluator publish enter/exit records on every
+// membership change. Returns the evaluator for chaining.
+func (e *Evaluator) WithTransitions(pub TransitionPublisher) *Evaluator {
+	e.transitions = pub
+	return e
+}
+
+// publishTransition emits one enter/exit record, best effort: campaign triggers
+// are advisory and must never fail membership writes.
+func (e *Evaluator) publishTransition(ctx context.Context, seg dbgen.Segment, userID, kind string) {
+	if e.transitions == nil {
+		return
+	}
+	t := event.Transition{
+		TenantID:    seg.TenantID.String(),
+		SegmentID:   seg.ID.String(),
+		SegmentName: seg.Name,
+		UserID:      userID,
+		Type:        kind,
+		At:          time.Now().UTC(),
+	}
+	if err := e.transitions.PublishTransition(ctx, t); err != nil {
+		slog.Error("publish segment transition", "segment", seg.Name, "user", userID, "err", err)
+	}
 }
 
 // Evaluate recomputes membership for seg and replaces segment_members, returning
@@ -173,8 +203,21 @@ func (e *Evaluator) eventSet(
 }
 
 // replaceMembers swaps the materialized membership and updates the cached count
-// in one transaction.
+// in one transaction, then publishes enter/exit transitions for the delta.
 func (e *Evaluator) replaceMembers(ctx context.Context, seg dbgen.Segment, users []string) error {
+	// Snapshot the previous membership so the sweep also produces transitions.
+	var before map[string]bool
+	if e.transitions != nil {
+		prev, err := dbgen.New(e.pool).ListSegmentMemberIDs(ctx, seg.ID)
+		if err != nil {
+			return fmt.Errorf("list previous members: %w", err)
+		}
+		before = make(map[string]bool, len(prev))
+		for _, u := range prev {
+			before[u] = true
+		}
+	}
+
 	tx, err := e.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
@@ -204,5 +247,23 @@ func (e *Evaluator) replaceMembers(ctx context.Context, seg dbgen.Segment, users
 	}); err != nil {
 		return fmt.Errorf("update segment: %w", err)
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+
+	if e.transitions != nil {
+		now := make(map[string]bool, len(users))
+		for _, u := range users {
+			now[u] = true
+			if !before[u] {
+				e.publishTransition(ctx, seg, u, event.TransitionEnter)
+			}
+		}
+		for u := range before {
+			if !now[u] {
+				e.publishTransition(ctx, seg, u, event.TransitionExit)
+			}
+		}
+	}
+	return nil
 }

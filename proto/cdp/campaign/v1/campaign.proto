@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package cdp.campaign.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// CampaignService manages trigger-driven campaigns: a segment enter/exit event
+// fires a channel action (webhook, email, sms, push) with a templated message.
+// Delivery is handled by the campaign worker consuming segments.transitions.
+service CampaignService {
+  rpc CreateCampaign(CreateCampaignRequest) returns (CreateCampaignResponse);
+  rpc ListCampaigns(ListCampaignsRequest) returns (ListCampaignsResponse);
+  // SetCampaignStatus pauses or resumes a campaign.
+  rpc SetCampaignStatus(SetCampaignStatusRequest) returns (SetCampaignStatusResponse);
+  rpc DeleteCampaign(DeleteCampaignRequest) returns (DeleteCampaignResponse);
+  rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
+}
+
+// Trigger is the segment transition that fires the campaign.
+enum Trigger {
+  TRIGGER_UNSPECIFIED = 0;
+  TRIGGER_ON_ENTER = 1;
+  TRIGGER_ON_EXIT = 2;
+}
+
+// Channel is the delivery mechanism. Webhook posts JSON to the configured URL;
+// the messaging channels log-deliver until a provider is plugged in.
+enum Channel {
+  CHANNEL_UNSPECIFIED = 0;
+  CHANNEL_WEBHOOK = 1;
+  CHANNEL_EMAIL = 2;
+  CHANNEL_SMS = 3;
+  CHANNEL_PUSH = 4;
+}
+
+enum CampaignStatus {
+  CAMPAIGN_STATUS_UNSPECIFIED = 0;
+  CAMPAIGN_STATUS_ACTIVE = 1;
+  CAMPAIGN_STATUS_PAUSED = 2;
+}
+
+message Campaign {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string segment_id = 4;
+  Trigger trigger = 5;
+  Channel channel = 6;
+  string config_json = 7; // channel settings, e.g. {"url": "https://..."}
+  string subject = 8;
+  // Go text/template over {{.UserID}}, {{.Segment}}, {{.Traits.<key>}}.
+  string body = 9;
+  CampaignStatus status = 10;
+  uint32 cooldown_hours = 11; // min gap between sends to the same user
+  google.protobuf.Timestamp created_at = 12;
+}
+
+message Delivery {
+  string id = 1;
+  string campaign_id = 2;
+  string campaign_name = 3;
+  string user_id = 4;
+  Channel channel = 5;
+  string status = 6; // sent | failed | skipped
+  string detail = 7; // rendered message, destination, or error
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateCampaignRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string segment_id = 3;
+  Trigger trigger = 4;
+  Channel channel = 5;
+  string config_json = 6;
+  string subject = 7;
+  string body = 8;
+  uint32 cooldown_hours = 9; // 0 = default 24
+}
+message CreateCampaignResponse {
+  Campaign campaign = 1;
+}
+
+message ListCampaignsRequest {
+  string tenant_id = 1;
+}
+message ListCampaignsResponse {
+  repeated Campaign campaigns = 1;
+}
+
+message SetCampaignStatusRequest {
+  string tenant_id = 1;
+  string campaign_id = 2;
+  CampaignStatus status = 3;
+}
+message SetCampaignStatusResponse {}
+
+message DeleteCampaignRequest {
+  string tenant_id = 1;
+  string campaign_id = 2;
+}
+message DeleteCampaignResponse {}
+
+message ListDeliveriesRequest {
+  string tenant_id = 1;
+  uint32 limit = 2; // defaults to 50, capped at 200
+  uint32 offset = 3;
+}
+message ListDeliveriesResponse {
+  repeated Delivery deliveries = 1;
+}

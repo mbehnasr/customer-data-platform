@@ -19,8 +19,10 @@ import (
 
 	migrations "github.com/mbehnasr/customer-data-platform/db/migrations"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1/campaignv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
+	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/live"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
@@ -76,6 +78,17 @@ func run() error {
 		}
 		defer func() { _ = ch.Close() }()
 		eval := segment.New(pool, ch)
+		// Sweep-driven membership changes also feed the campaign trigger stream.
+		if brokers := os.Getenv("REDPANDA_BROKERS"); brokers != "" {
+			transitions, terr := segment.NewKafkaTransitions(
+				strings.Split(brokers, ","), envOr("TRANSITIONS_TOPIC", event.TopicSegmentTransitions),
+			)
+			if terr != nil {
+				return fmt.Errorf("transitions producer: %w", terr)
+			}
+			defer transitions.Close()
+			eval.WithTransitions(transitions)
+		}
 		evaluator = eval
 		computer := traits.New(pool, ch)
 		interval, perr := time.ParseDuration(envOr("SEGMENT_EVAL_INTERVAL", "1m"))
@@ -110,6 +123,10 @@ func run() error {
 		controlplane.NewSegmentHandler(pool, evaluator),
 	)
 	mux.Handle(segPath, segHandler)
+	campPath, campHandler := campaignv1connect.NewCampaignServiceHandler(
+		controlplane.NewCampaignHandler(pool),
+	)
+	mux.Handle(campPath, campHandler)
 
 	// Live event inspector: tap events.raw and stream per-tenant SSE to the console.
 	if brokers := os.Getenv("REDPANDA_BROKERS"); brokers != "" {
