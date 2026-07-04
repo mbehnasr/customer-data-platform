@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SegmentDefinitionSchema } from "@/gen/cdp/segment/v1/segment_pb";
 
-import { adminClient, campaignClient, segmentClient } from "./connect";
+import { adminClient, analyticsClient, campaignClient, segmentClient } from "./connect";
 
 export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
@@ -188,6 +188,22 @@ export function useDeliveries(tenantId: string | undefined) {
     queryFn: () => campaignClient.listDeliveries({ tenantId: tenantId!, limit: 50 }),
     enabled: Boolean(tenantId),
     refetchInterval: 5000, // the worker writes these asynchronously
+  });
+}
+
+export function useFunnel(tenantId: string | undefined, steps: string[], enabled: boolean) {
+  return useQuery({
+    queryKey: ["funnel", tenantId, steps],
+    queryFn: () => analyticsClient.funnel({ tenantId: tenantId!, steps }),
+    enabled: Boolean(tenantId) && enabled,
+  });
+}
+
+export function useRetention(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["retention", tenantId],
+    queryFn: () => analyticsClient.retention({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
   });
 }
 

@@ -17,6 +17,10 @@ const nextConfig = {
         destination: `${controlplane}/cdp.campaign.v1.CampaignService/:method`,
       },
       {
+        source: "/cdp.analytics.v1.AnalyticsService/:method",
+        destination: `${controlplane}/cdp.analytics.v1.AnalyticsService/:method`,
+      },
+      {
         source: "/live/events",
         destination: `${controlplane}/live/events`,
       },

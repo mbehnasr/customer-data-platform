@@ -2,6 +2,7 @@ import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 
 import { AdminService } from "@/gen/cdp/admin/v1/admin_pb";
+import { AnalyticsService } from "@/gen/cdp/analytics/v1/analytics_pb";
 import { CampaignService } from "@/gen/cdp/campaign/v1/campaign_pb";
 import { SegmentService } from "@/gen/cdp/segment/v1/segment_pb";
 
@@ -11,3 +12,4 @@ const transport = createConnectTransport({ baseUrl: "/" });
 export const adminClient = createClient(AdminService, transport);
 export const segmentClient = createClient(SegmentService, transport);
 export const campaignClient = createClient(CampaignService, transport);
+export const analyticsClient = createClient(AnalyticsService, transport);

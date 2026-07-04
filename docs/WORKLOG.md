@@ -295,3 +295,13 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T20:58:00Z — `cmd/controlplane/main.go`
 - 2026-07-04T20:58:01Z — `cmd/controlplane/main.go`
 - 2026-07-04T20:58:04Z — `cmd/controlplane/main.go`
+- 2026-07-04T20:59:02Z — `web/src/lib/connect.ts`
+- 2026-07-04T20:59:04Z — `web/src/lib/connect.ts`
+- 2026-07-04T20:59:07Z — `web/next.config.mjs`
+- 2026-07-04T20:59:08Z — `web/src/lib/api.ts`
+- 2026-07-04T20:59:11Z — `web/src/lib/api.ts`
+- 2026-07-04T21:00:02Z — `web/src/app/page.tsx`
+- 2026-07-04T21:00:04Z — `web/src/app/page.tsx`
+- 2026-07-04T21:00:06Z — `web/src/app/page.tsx`
+- 2026-07-04T21:00:38Z — `web/src/app/page.tsx`
+- 2026-07-04T21:04:32Z — `internal/analytics/service.go`

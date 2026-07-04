@@ -64,7 +64,7 @@ func (s *Service) Funnel(
 	// Window and period are validated integers; ClickHouse cannot parameterize
 	// inside the windowFunnel parens or interval literals.
 	q := fmt.Sprintf(`SELECT level, count() AS users FROM (
-			SELECT user_id, windowFunnel(%d)(received_at, %s) AS level
+			SELECT user_id, windowFunnel(%d)(toDateTime(received_at), %s) AS level
 			FROM events
 			WHERE tenant_id = ? AND user_id != ''
 			  AND received_at >= now() - toIntervalDay(%d)
