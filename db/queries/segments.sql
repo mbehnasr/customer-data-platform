@@ -26,6 +26,19 @@ DELETE FROM segment_members WHERE segment_id = $1;
 -- name: InsertSegmentMembers :copyfrom
 INSERT INTO segment_members (segment_id, tenant_id, user_id) VALUES ($1, $2, $3);
 
+-- name: AddSegmentMember :execrows
+INSERT INTO segment_members (segment_id, tenant_id, user_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (segment_id, user_id) DO NOTHING;
+
+-- name: RemoveSegmentMember :execrows
+DELETE FROM segment_members WHERE segment_id = $1 AND user_id = $2;
+
+-- name: BumpSegmentMemberCount :exec
+UPDATE segments
+SET member_count = greatest(0, member_count + sqlc.arg(delta)::bigint), updated_at = now()
+WHERE id = $1;
+
 -- name: ListSegmentMembers :many
 SELECT user_id, added_at FROM segment_members
 WHERE segment_id = $1

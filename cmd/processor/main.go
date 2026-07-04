@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mbehnasr/customer-data-platform/internal/processor"
+	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
@@ -85,7 +86,9 @@ func run() error {
 		return fmt.Errorf("ensure clickhouse schema: %w", err)
 	}
 
-	pipeline := processor.NewPipeline(dbgen.New(pool), sink)
+	q := dbgen.New(pool)
+	rt := processor.NewRealtimeSegments(segment.New(pool, ch), q)
+	pipeline := processor.NewPipeline(q, sink, rt)
 
 	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
 	topic := envOr("EVENTS_TOPIC", "events.raw")

@@ -84,37 +84,8 @@ func (e *Evaluator) traitCandidates(
 	var sb strings.Builder
 	sb.WriteString("SELECT user_id FROM profiles WHERE tenant_id = $1")
 	args := []any{seg.TenantID}
-	for _, tc := range conds {
-		key := len(args) + 1
-		switch tc.GetOp() {
-		case segmentv1.TraitOp_TRAIT_OP_EQ:
-			fmt.Fprintf(&sb, " AND traits->>$%d = $%d", key, key+1)
-			args = append(args, tc.GetTrait(), tc.GetValue())
-		case segmentv1.TraitOp_TRAIT_OP_NEQ:
-			fmt.Fprintf(&sb, " AND (traits->>$%d) IS DISTINCT FROM $%d", key, key+1)
-			args = append(args, tc.GetTrait(), tc.GetValue())
-		case segmentv1.TraitOp_TRAIT_OP_CONTAINS:
-			fmt.Fprintf(&sb, " AND coalesce(traits->>$%d, '') ILIKE '%%' || $%d || '%%'", key, key+1)
-			args = append(args, tc.GetTrait(), tc.GetValue())
-		case segmentv1.TraitOp_TRAIT_OP_GT, segmentv1.TraitOp_TRAIT_OP_LT:
-			val, err := strconv.ParseFloat(tc.GetValue(), 64)
-			if err != nil {
-				return nil, fmt.Errorf("trait %q: %s needs a numeric value: %w", tc.GetTrait(), tc.GetOp(), err)
-			}
-			op := ">"
-			if tc.GetOp() == segmentv1.TraitOp_TRAIT_OP_LT {
-				op = "<"
-			}
-			fmt.Fprintf(&sb,
-				" AND jsonb_typeof(traits->$%d) = 'number' AND (traits->>$%d)::numeric %s $%d",
-				key, key, op, key+1)
-			args = append(args, tc.GetTrait(), val)
-		case segmentv1.TraitOp_TRAIT_OP_EXISTS:
-			fmt.Fprintf(&sb, " AND traits ? $%d", key)
-			args = append(args, tc.GetTrait())
-		default:
-			return nil, fmt.Errorf("trait %q: unsupported op %v", tc.GetTrait(), tc.GetOp())
-		}
+	if err := appendTraitWhere(&sb, &args, conds); err != nil {
+		return nil, err
 	}
 
 	rows, err := e.pool.Query(ctx, sb.String(), args...)
@@ -126,6 +97,44 @@ func (e *Evaluator) traitCandidates(
 		return nil, fmt.Errorf("collect profiles: %w", err)
 	}
 	return users, nil
+}
+
+// appendTraitWhere compiles trait conditions to parameterized " AND ..." clauses,
+// extending sb and args in place.
+func appendTraitWhere(sb *strings.Builder, args *[]any, conds []*segmentv1.TraitCondition) error {
+	for _, tc := range conds {
+		key := len(*args) + 1
+		switch tc.GetOp() {
+		case segmentv1.TraitOp_TRAIT_OP_EQ:
+			fmt.Fprintf(sb, " AND traits->>$%d = $%d", key, key+1)
+			*args = append(*args, tc.GetTrait(), tc.GetValue())
+		case segmentv1.TraitOp_TRAIT_OP_NEQ:
+			fmt.Fprintf(sb, " AND (traits->>$%d) IS DISTINCT FROM $%d", key, key+1)
+			*args = append(*args, tc.GetTrait(), tc.GetValue())
+		case segmentv1.TraitOp_TRAIT_OP_CONTAINS:
+			fmt.Fprintf(sb, " AND coalesce(traits->>$%d, '') ILIKE '%%' || $%d || '%%'", key, key+1)
+			*args = append(*args, tc.GetTrait(), tc.GetValue())
+		case segmentv1.TraitOp_TRAIT_OP_GT, segmentv1.TraitOp_TRAIT_OP_LT:
+			val, err := strconv.ParseFloat(tc.GetValue(), 64)
+			if err != nil {
+				return fmt.Errorf("trait %q: %s needs a numeric value: %w", tc.GetTrait(), tc.GetOp(), err)
+			}
+			op := ">"
+			if tc.GetOp() == segmentv1.TraitOp_TRAIT_OP_LT {
+				op = "<"
+			}
+			fmt.Fprintf(sb,
+				" AND jsonb_typeof(traits->$%d) = 'number' AND (traits->>$%d)::numeric %s $%d",
+				key, key, op, key+1)
+			*args = append(*args, tc.GetTrait(), val)
+		case segmentv1.TraitOp_TRAIT_OP_EXISTS:
+			fmt.Fprintf(sb, " AND traits ? $%d", key)
+			*args = append(*args, tc.GetTrait())
+		default:
+			return fmt.Errorf("trait %q: unsupported op %v", tc.GetTrait(), tc.GetOp())
+		}
+	}
+	return nil
 }
 
 // eventSet returns the users who performed the event at least min_count times

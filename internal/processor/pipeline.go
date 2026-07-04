@@ -23,16 +23,18 @@ type Sink interface {
 type Pipeline struct {
 	q         dbgen.Querier
 	sink      Sink
+	rt        *RealtimeSegments // optional: real-time membership updates
 	processed metric.Int64Counter
 }
 
-// NewPipeline wires the control-plane queries and the event sink.
-func NewPipeline(q dbgen.Querier, sink Sink) *Pipeline {
+// NewPipeline wires the control-plane queries and the event sink; rt may be nil,
+// leaving segment membership to the control-plane sweep alone.
+func NewPipeline(q dbgen.Querier, sink Sink, rt *RealtimeSegments) *Pipeline {
 	processed, _ := otel.Meter("cdp/processor").Int64Counter(
 		"cdp.events.processed",
 		metric.WithDescription("Events written to the store by the processor"),
 	)
-	return &Pipeline{q: q, sink: sink, processed: processed}
+	return &Pipeline{q: q, sink: sink, rt: rt, processed: processed}
 }
 
 // DeadLetter flags one envelope of a processed batch as permanently failed;
@@ -77,6 +79,22 @@ func (p *Pipeline) Process(ctx context.Context, envs []event.Envelope) ([]DeadLe
 		return nil, fmt.Errorf("sink insert: %w", err)
 	}
 	p.processed.Add(ctx, int64(len(keep)))
+
+	// Real-time segment membership: re-evaluate each identified user touched by
+	// the batch, once per (tenant, user). Best effort — the sweep reconciles.
+	if p.rt != nil {
+		type key struct{ tenant, user string }
+		seen := make(map[key]bool)
+		for _, e := range keep {
+			if e.UserID == "" || seen[key{e.TenantID, e.UserID}] {
+				continue
+			}
+			seen[key{e.TenantID, e.UserID}] = true
+			if tenantID, err := uuid.Parse(e.TenantID); err == nil {
+				p.rt.Update(ctx, tenantID, e.UserID)
+			}
+		}
+	}
 	return dead, nil
 }
 

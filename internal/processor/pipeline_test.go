@@ -48,7 +48,7 @@ func TestPipelineEnrich(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM tenants WHERE id = $1", tenant.ID) })
 
 	sink := &fakeSink{}
-	pipe := processor.NewPipeline(q, sink)
+	pipe := processor.NewPipeline(q, sink, nil)
 
 	env := event.Envelope{
 		Type:        event.TypeTrack,
@@ -155,7 +155,7 @@ func TestPipelinePoisonMessage(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM tenants WHERE id = $1", tenant.ID) })
 
 	sink := &fakeSink{}
-	pipe := processor.NewPipeline(q, sink)
+	pipe := processor.NewPipeline(q, sink, nil)
 
 	good := event.Envelope{
 		Type:       event.TypeTrack,
