@@ -36,3 +36,4 @@ kubeconfig*.yaml
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+*.tsbuildinfo

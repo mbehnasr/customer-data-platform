@@ -1,6 +1,11 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { adminClient } from "./connect";
+import type { SegmentDefinitionSchema } from "@/gen/cdp/segment/v1/segment_pb";
+
+import { adminClient, segmentClient } from "./connect";
+
+export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
 export function useTenants() {
   return useQuery({
@@ -65,5 +70,50 @@ export function useProfile(tenantId: string | undefined, userId: string | null) 
     queryKey: ["profile", tenantId, userId],
     queryFn: () => adminClient.getProfile({ tenantId: tenantId!, userId: userId! }),
     enabled: Boolean(tenantId && userId),
+  });
+}
+
+export function useSegments(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["segments", tenantId],
+    queryFn: () => segmentClient.listSegments({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
+export function useCreateSegment(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { name: string; description: string; definition: SegmentDefinitionInit }) =>
+      segmentClient.createSegment({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["segments", tenantId] }),
+  });
+}
+
+export function useDeleteSegment(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (segmentId: string) => segmentClient.deleteSegment({ tenantId, segmentId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["segments", tenantId] }),
+  });
+}
+
+export function useEvaluateSegment(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (segmentId: string) => segmentClient.evaluateSegment({ tenantId, segmentId }),
+    onSuccess: (_r, segmentId) => {
+      void qc.invalidateQueries({ queryKey: ["segments", tenantId] });
+      void qc.invalidateQueries({ queryKey: ["segment-members", tenantId, segmentId] });
+    },
+  });
+}
+
+export function useSegmentMembers(tenantId: string | undefined, segmentId: string | null) {
+  return useQuery({
+    queryKey: ["segment-members", tenantId, segmentId],
+    queryFn: () =>
+      segmentClient.listSegmentMembers({ tenantId: tenantId!, segmentId: segmentId!, limit: 100 }),
+    enabled: Boolean(tenantId && segmentId),
   });
 }

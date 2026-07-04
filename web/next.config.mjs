@@ -8,6 +8,10 @@ const nextConfig = {
         source: "/cdp.admin.v1.AdminService/:method",
         destination: `${controlplane}/cdp.admin.v1.AdminService/:method`,
       },
+      {
+        source: "/cdp.segment.v1.SegmentService/:method",
+        destination: `${controlplane}/cdp.segment.v1.SegmentService/:method`,
+      },
     ];
   },
 };
