@@ -73,6 +73,37 @@ export function useProfile(tenantId: string | undefined, userId: string | null) 
   });
 }
 
+export function useComputedTraits(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["computed-traits", tenantId],
+    queryFn: () => adminClient.listComputedTraits({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
+export function useCreateComputedTrait(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      name: string;
+      eventName: string;
+      aggregation: number;
+      property: string;
+      windowDays: number;
+    }) => adminClient.createComputedTrait({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["computed-traits", tenantId] }),
+  });
+}
+
+export function useDeleteComputedTrait(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (computedTraitId: string) =>
+      adminClient.deleteComputedTrait({ tenantId, computedTraitId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["computed-traits", tenantId] }),
+  });
+}
+
 export function useSegments(tenantId: string | undefined) {
   return useQuery({
     queryKey: ["segments", tenantId],

@@ -23,6 +23,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
+	"github.com/mbehnasr/customer-data-platform/internal/traits"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
 )
 
@@ -62,8 +63,9 @@ func run() error {
 	}
 	defer pool.Close()
 
-	// Segment evaluation needs ClickHouse for behavioral conditions; without a DSN
-	// the SegmentService still serves CRUD but EvaluateSegment is unimplemented.
+	// Segment evaluation and computed traits need ClickHouse; without a DSN the
+	// SegmentService still serves CRUD but EvaluateSegment is unimplemented and
+	// computed traits stay stale.
 	var evaluator controlplane.SegmentEvaluator
 	if chDSN := os.Getenv("CLICKHOUSE_DSN"); chDSN != "" {
 		ch, cherr := storage.NewClickHouse(ctx, chDSN)
@@ -73,15 +75,30 @@ func run() error {
 		defer func() { _ = ch.Close() }()
 		eval := segment.New(pool, ch)
 		evaluator = eval
+		computer := traits.New(pool, ch)
 		interval, perr := time.ParseDuration(envOr("SEGMENT_EVAL_INTERVAL", "1m"))
 		if perr != nil {
 			return fmt.Errorf("parse SEGMENT_EVAL_INTERVAL: %w", perr)
 		}
 		loopCtx, loopStop := context.WithCancel(ctx)
 		defer loopStop()
-		go eval.RunLoop(loopCtx, interval)
+		// Refresh loop: recompute traits first so segment rules see fresh values.
+		go func() {
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			slog.Info("refresh loop started (computed traits + segments)", "interval", interval)
+			for {
+				select {
+				case <-loopCtx.Done():
+					return
+				case <-ticker.C:
+					computer.ComputeAll(loopCtx)
+					eval.EvaluateAll(loopCtx)
+				}
+			}
+		}()
 	} else {
-		slog.Warn("CLICKHOUSE_DSN not set; segment evaluation disabled")
+		slog.Warn("CLICKHOUSE_DSN not set; segment evaluation + computed traits disabled")
 	}
 
 	mux := http.NewServeMux()

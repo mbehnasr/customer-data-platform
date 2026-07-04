@@ -232,3 +232,15 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T15:26:16Z — `docs/ROADMAP.md`
 - 2026-07-04T15:26:18Z — `docs/ROADMAP.md`
 - 2026-07-04T15:26:23Z — `docs/ROADMAP.md`
+- 2026-07-04T18:31:27Z — `db/migrations/00004_computed_traits.sql`
+- 2026-07-04T18:31:29Z — `db/queries/computed_traits.sql`
+- 2026-07-04T18:31:41Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-04T18:31:48Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-04T18:32:39Z — `internal/controlplane/computed_traits.go`
+- 2026-07-04T18:33:05Z — `internal/traits/computer.go`
+- 2026-07-04T18:33:19Z — `internal/segment/loop.go`
+- 2026-07-04T18:33:43Z — `cmd/controlplane/main.go`
+- 2026-07-04T18:34:18Z — `web/src/lib/api.ts`
+- 2026-07-04T18:34:32Z — `web/src/app/page.tsx`
+- 2026-07-04T18:34:41Z — `web/src/app/page.tsx`
+- 2026-07-04T18:34:55Z — `web/src/app/page.tsx`

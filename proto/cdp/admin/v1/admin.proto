@@ -15,6 +15,9 @@ service AdminService {
   rpc ListEventSchemas(ListEventSchemasRequest) returns (ListEventSchemasResponse);
   rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
+  rpc CreateComputedTrait(CreateComputedTraitRequest) returns (CreateComputedTraitResponse);
+  rpc ListComputedTraits(ListComputedTraitsRequest) returns (ListComputedTraitsResponse);
+  rpc DeleteComputedTrait(DeleteComputedTraitRequest) returns (DeleteComputedTraitResponse);
   rpc GetIngestionHealth(GetIngestionHealthRequest) returns (GetIngestionHealthResponse);
 }
 
@@ -132,6 +135,54 @@ message GetProfileRequest {
 message GetProfileResponse {
   Profile profile = 1;
 }
+
+// TraitAggregation is how a computed trait rolls up matching events per user.
+enum TraitAggregation {
+  TRAIT_AGGREGATION_UNSPECIFIED = 0;
+  TRAIT_AGGREGATION_COUNT = 1; // number of events
+  TRAIT_AGGREGATION_SUM = 2;   // sum of a numeric property
+  TRAIT_AGGREGATION_MIN = 3;
+  TRAIT_AGGREGATION_MAX = 4;
+}
+
+// ComputedTrait defines a per-user rollup over event history that is merged into
+// profile traits on every refresh tick (e.g. total_spend = sum(cart_value) over
+// checkout_started).
+message ComputedTrait {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3; // trait key written onto profiles
+  string event_name = 4;
+  TraitAggregation aggregation = 5;
+  string property = 6;     // numeric event property (unused for COUNT)
+  uint32 window_days = 7;  // 0 = all time
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateComputedTraitRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string event_name = 3;
+  TraitAggregation aggregation = 4;
+  string property = 5;
+  uint32 window_days = 6;
+}
+message CreateComputedTraitResponse {
+  ComputedTrait computed_trait = 1;
+}
+
+message ListComputedTraitsRequest {
+  string tenant_id = 1;
+}
+message ListComputedTraitsResponse {
+  repeated ComputedTrait computed_traits = 1;
+}
+
+message DeleteComputedTraitRequest {
+  string tenant_id = 1;
+  string computed_trait_id = 2;
+}
+message DeleteComputedTraitResponse {}
 
 message GetIngestionHealthRequest {
   string tenant_id = 1;
