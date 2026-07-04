@@ -289,3 +289,9 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T20:47:40Z — `web/src/app/page.tsx`
 - 2026-07-04T20:47:42Z — `web/src/app/page.tsx`
 - 2026-07-04T20:48:22Z — `web/src/app/page.tsx`
+- 2026-07-04T20:56:16Z — `proto/cdp/analytics/v1/analytics.proto`
+- 2026-07-04T20:56:47Z — `internal/analytics/service.go`
+- 2026-07-04T20:57:32Z — `internal/controlplane/analytics.go`
+- 2026-07-04T20:58:00Z — `cmd/controlplane/main.go`
+- 2026-07-04T20:58:01Z — `cmd/controlplane/main.go`
+- 2026-07-04T20:58:04Z — `cmd/controlplane/main.go`

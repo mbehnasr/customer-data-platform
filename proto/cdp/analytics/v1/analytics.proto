@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package cdp.analytics.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AnalyticsService answers behavioral questions over the ClickHouse event store.
+service AnalyticsService {
+  // Funnel computes ordered step conversion with windowFunnel: of the users who
+  // did step 1, how many went on to do step 2, 3, ... within the window.
+  rpc Funnel(FunnelRequest) returns (FunnelResponse);
+  // Retention computes daily cohorts: of the users first seen on day D, how many
+  // were active again on D+1, D+2, ...
+  rpc Retention(RetentionRequest) returns (RetentionResponse);
+}
+
+message FunnelRequest {
+  string tenant_id = 1;
+  repeated string steps = 2; // ordered event names, 2–8
+  uint32 window_hours = 3;   // per-user conversion window; 0 = 24h
+  uint32 period_days = 4;    // lookback; 0 = 30d
+}
+
+message FunnelStep {
+  string event_name = 1;
+  uint64 users = 2;        // users who reached this step in order
+  double conversion = 3;   // fraction of step-1 users, 0..1
+}
+
+message FunnelResponse {
+  repeated FunnelStep steps = 1;
+}
+
+message RetentionRequest {
+  string tenant_id = 1;
+  uint32 days = 2;        // grid width (day 0..N-1); 0 = 14
+  uint32 period_days = 3; // how far back cohorts start; 0 = 14
+}
+
+message RetentionCohort {
+  google.protobuf.Timestamp cohort_date = 1;
+  uint64 size = 2;             // users first seen on this day
+  repeated uint64 retained = 3; // active users on day 0, 1, 2, ...
+}
+
+message RetentionResponse {
+  repeated RetentionCohort cohorts = 1;
+}
