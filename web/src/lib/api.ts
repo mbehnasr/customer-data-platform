@@ -47,3 +47,23 @@ export function useEventSchemas(tenantId: string | undefined) {
     enabled: Boolean(tenantId),
   });
 }
+
+export const PROFILES_PAGE_SIZE = 25;
+
+export function useProfiles(tenantId: string | undefined, offset: number) {
+  return useQuery({
+    queryKey: ["profiles", tenantId, offset],
+    queryFn: () =>
+      adminClient.listProfiles({ tenantId: tenantId!, limit: PROFILES_PAGE_SIZE, offset }),
+    enabled: Boolean(tenantId),
+    placeholderData: (prev) => prev, // keep the previous page while the next loads
+  });
+}
+
+export function useProfile(tenantId: string | undefined, userId: string | null) {
+  return useQuery({
+    queryKey: ["profile", tenantId, userId],
+    queryFn: () => adminClient.getProfile({ tenantId: tenantId!, userId: userId! }),
+    enabled: Boolean(tenantId && userId),
+  });
+}

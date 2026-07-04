@@ -2,20 +2,29 @@
 
 import { useState } from "react";
 
+import { timestampDate } from "@bufbuild/protobuf/wkt";
+
 import { Badge, Button, Card, Input } from "@/components/ui";
-import type { Source, Tenant } from "@/gen/cdp/admin/v1/admin_pb";
+import type { Profile, Source, Tenant } from "@/gen/cdp/admin/v1/admin_pb";
 import {
+  PROFILES_PAGE_SIZE,
   useCreateApiKey,
   useCreateSource,
   useCreateTenant,
   useEventSchemas,
+  useProfile,
+  useProfiles,
   useSources,
   useTenants,
 } from "@/lib/api";
 
+const TABS = ["Sources & keys", "Event catalog", "Profiles"] as const;
+type Tab = (typeof TABS)[number];
+
 export default function Home() {
   const tenants = useTenants();
   const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("Sources & keys");
   const selectedTenant = tenants.data?.tenants.find((t) => t.id === selected) ?? null;
 
   return (
@@ -42,8 +51,24 @@ export default function Home() {
         <div className="space-y-6">
           {selectedTenant ? (
             <>
-              <SourcesPanel tenant={selectedTenant} />
-              <SchemasPanel tenantId={selectedTenant.id} />
+              <div className="flex gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
+                {TABS.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setTab(t)}
+                    className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                      tab === t
+                        ? "bg-[#f3e6df] text-[#b5563a]"
+                        : "text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {tab === "Sources & keys" && <SourcesPanel tenant={selectedTenant} />}
+              {tab === "Event catalog" && <SchemasPanel tenantId={selectedTenant.id} />}
+              {tab === "Profiles" && <ProfilesPanel tenantId={selectedTenant.id} />}
             </>
           ) : (
             <Card>
@@ -204,6 +229,164 @@ function SourceRow({ source }: { source: Source }) {
       )}
     </li>
   );
+}
+
+function ProfilesPanel({ tenantId }: { tenantId: string }) {
+  const [offset, setOffset] = useState(0);
+  const [openUserId, setOpenUserId] = useState<string | null>(null);
+  const profiles = useProfiles(tenantId, offset);
+  const total = Number(profiles.data?.total ?? 0n);
+
+  return (
+    <Card
+      title="Profiles"
+      actions={
+        total > 0 ? (
+          <span className="text-xs text-stone-500">
+            {offset + 1}–{Math.min(offset + PROFILES_PAGE_SIZE, total)} of {total}
+          </span>
+        ) : undefined
+      }
+    >
+      {profiles.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+      {profiles.data?.profiles.length === 0 && (
+        <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          No profiles yet — they appear when events carry a user id (identify or track).
+        </p>
+      )}
+      <ul className="space-y-2.5">
+        {profiles.data?.profiles.map((p) => (
+          <ProfileRow
+            key={p.id}
+            profile={p}
+            tenantId={tenantId}
+            open={openUserId === p.userId}
+            onToggle={() => setOpenUserId(openUserId === p.userId ? null : p.userId)}
+          />
+        ))}
+      </ul>
+      {total > PROFILES_PAGE_SIZE && (
+        <div className="mt-4 flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+          <Button
+            variant="secondary"
+            disabled={offset === 0}
+            onClick={() => setOffset(Math.max(0, offset - PROFILES_PAGE_SIZE))}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={offset + PROFILES_PAGE_SIZE >= total}
+            onClick={() => setOffset(offset + PROFILES_PAGE_SIZE)}
+          >
+            Next
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ProfileRow({
+  profile,
+  tenantId,
+  open,
+  onToggle,
+}: {
+  profile: Profile;
+  tenantId: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const detail = useProfile(tenantId, open ? profile.userId : null);
+  const traits = parseTraits(profile.traitsJson);
+  const lastSeen = profile.lastSeen ? timestampDate(profile.lastSeen).toLocaleString() : "—";
+
+  return (
+    <li className="rounded-lg border border-stone-200">
+      <button onClick={onToggle} className="w-full p-3.5 text-left outline-none">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f3e6df] text-xs font-semibold text-[#b5563a]">
+              {profile.userId.slice(0, 2).toUpperCase()}
+            </span>
+            <span className="font-medium text-stone-800">{profile.userId}</span>
+          </div>
+          <div className="flex items-center gap-2.5 text-xs text-stone-500">
+            <Badge className="bg-stone-100 text-stone-600">
+              {profile.eventCount.toString()} events
+            </Badge>
+            <span>last seen {lastSeen}</span>
+          </div>
+        </div>
+        {Object.keys(traits).length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {Object.entries(traits).map(([k, v]) => (
+              <span key={k} className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
+                {k}
+                <span className="text-stone-400"> : {formatTrait(v)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </button>
+      {open && (
+        <div className="border-t border-stone-100 px-3.5 py-3">
+          {detail.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+          {detail.data?.profile && (
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex gap-2">
+                <dt className="w-28 shrink-0 font-medium text-stone-500">Linked anon ids</dt>
+                <dd className="flex flex-wrap gap-1.5">
+                  {detail.data.profile.anonymousIds.length === 0 && (
+                    <span className="text-stone-400">none</span>
+                  )}
+                  {detail.data.profile.anonymousIds.map((a) => (
+                    <code key={a} className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-700">
+                      {a}
+                    </code>
+                  ))}
+                </dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="w-28 shrink-0 font-medium text-stone-500">First seen</dt>
+                <dd className="text-stone-700">
+                  {detail.data.profile.firstSeen
+                    ? timestampDate(detail.data.profile.firstSeen).toLocaleString()
+                    : "—"}
+                </dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="w-28 shrink-0 font-medium text-stone-500">Profile id</dt>
+                <dd>
+                  <code className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-700">
+                    {detail.data.profile.id}
+                  </code>
+                </dd>
+              </div>
+            </dl>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function parseTraits(json: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // fall through: malformed traits render as no chips
+  }
+  return {};
+}
+
+function formatTrait(v: unknown): string {
+  if (typeof v === "string") return v;
+  return JSON.stringify(v) ?? String(v);
 }
 
 function SchemasPanel({ tenantId }: { tenantId: string }) {
