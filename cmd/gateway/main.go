@@ -22,11 +22,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/cors"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/gateway"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
+	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
 )
 
@@ -45,6 +47,16 @@ func run() error {
 		return errors.New("DATABASE_URL and REDIS_URL are required")
 	}
 	ctx := context.Background()
+
+	tel, err := telemetry.Setup(ctx, "gateway")
+	if err != nil {
+		return fmt.Errorf("telemetry: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = tel.Shutdown(sctx)
+	}()
 
 	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
@@ -75,6 +87,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.Handle(rpcPath, rpcHandler)
+	mux.Handle("/metrics", tel.MetricsHandler)
 	mux.Handle("/", newRouter())
 
 	addr := envOr("GATEWAY_ADDR", ":8080")
@@ -83,7 +96,7 @@ func run() error {
 	protocols.SetUnencryptedHTTP2(true)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           withCORS(mux),
+		Handler:           withCORS(otelhttp.NewHandler(mux, "cdp.gateway")),
 		ReadHeaderTimeout: 5 * time.Second,
 		Protocols:         protocols,
 	}

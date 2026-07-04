@@ -154,3 +154,22 @@ Claude Code hook; session separators are added by the Stop hook.
 - Verified live on k3d: ko-built images imported, `helm install`, all pods Running,
   full end-to-end (tenant → key → 4 events → in-cluster pipeline → catalog signup=4).
 - 2026-07-03T16:44:22Z — `docs/ROADMAP.md`
+- 2026-07-04T08:15:52Z — `internal/telemetry/telemetry.go`
+- 2026-07-04T08:22:56Z — `cmd/gateway/main.go`
+- 2026-07-04T08:23:03Z — `cmd/gateway/main.go`
+- 2026-07-04T08:23:04Z — `cmd/gateway/main.go`
+- 2026-07-04T08:23:06Z — `cmd/gateway/main.go`
+- 2026-07-04T08:26:04Z — `internal/gateway/ingest.go`
+- 2026-07-04T08:26:11Z — `internal/gateway/ingest.go`
+- 2026-07-04T08:26:14Z — `internal/gateway/ingest.go`
+- 2026-07-04T08:27:19Z — `internal/gateway/ingest.go`
+- 2026-07-04T08:56:19Z — `cmd/gateway/main.go`
+- 2026-07-04T09:00:44Z — `cmd/controlplane/main.go`
+- 2026-07-04T09:00:48Z — `cmd/controlplane/main.go`
+- 2026-07-04T09:00:52Z — `cmd/controlplane/main.go`
+- 2026-07-04T09:00:54Z — `cmd/controlplane/main.go`
+- 2026-07-04T09:02:53Z — `cmd/processor/main.go`
+- 2026-07-04T09:02:59Z — `cmd/processor/main.go`
+- 2026-07-04T09:04:19Z — `internal/processor/pipeline.go`
+- 2026-07-04T09:04:23Z — `internal/processor/pipeline.go`
+- 2026-07-04T09:04:24Z — `internal/processor/pipeline.go`

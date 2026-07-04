@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
@@ -18,13 +20,18 @@ type Sink interface {
 // Pipeline enriches a batch of events — registering event/property schemas and
 // resolving identities in Postgres — then writes the batch to the sink.
 type Pipeline struct {
-	q    dbgen.Querier
-	sink Sink
+	q         dbgen.Querier
+	sink      Sink
+	processed metric.Int64Counter
 }
 
 // NewPipeline wires the control-plane queries and the event sink.
 func NewPipeline(q dbgen.Querier, sink Sink) *Pipeline {
-	return &Pipeline{q: q, sink: sink}
+	processed, _ := otel.Meter("cdp/processor").Int64Counter(
+		"cdp.events.processed",
+		metric.WithDescription("Events written to the store by the processor"),
+	)
+	return &Pipeline{q: q, sink: sink, processed: processed}
 }
 
 // Process registers schemas, resolves identities, and writes the batch to the sink.
@@ -44,6 +51,7 @@ func (p *Pipeline) Process(ctx context.Context, envs []event.Envelope) error {
 	if err := p.sink.Insert(ctx, envs); err != nil {
 		return fmt.Errorf("sink insert: %w", err)
 	}
+	p.processed.Add(ctx, int64(len(envs)))
 	return nil
 }
 

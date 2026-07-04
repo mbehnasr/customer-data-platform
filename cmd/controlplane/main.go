@@ -14,10 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+
 	migrations "github.com/mbehnasr/customer-data-platform/db/migrations"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
+	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
 )
 
@@ -36,6 +39,16 @@ func run() error {
 	}
 	ctx := context.Background()
 
+	tel, err := telemetry.Setup(ctx, "controlplane")
+	if err != nil {
+		return fmt.Errorf("telemetry: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = tel.Shutdown(sctx)
+	}()
+
 	if err := storage.RunMigrations(ctx, dsn, migrations.FS); err != nil {
 		return fmt.Errorf("run migrations: %w", err)
 	}
@@ -50,6 +63,7 @@ func run() error {
 	mux := http.NewServeMux()
 	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool))
 	mux.Handle(path, handler)
+	mux.Handle("/metrics", tel.MetricsHandler)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
@@ -62,7 +76,7 @@ func run() error {
 	protocols.SetUnencryptedHTTP2(true)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           otelhttp.NewHandler(mux, "cdp.controlplane"),
 		ReadHeaderTimeout: 5 * time.Second,
 		Protocols:         protocols,
 	}

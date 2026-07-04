@@ -7,6 +7,9 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	ingestv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
@@ -19,13 +22,18 @@ type IngestHandler struct {
 	producer *Producer
 	deduper  *Deduper
 	limiter  *RateLimiter
+	events   metric.Int64Counter
 }
 
 var _ ingestv1connect.IngestServiceHandler = (*IngestHandler)(nil)
 
 // NewIngestHandler wires the producer, deduper, and rate limiter.
 func NewIngestHandler(p *Producer, d *Deduper, rl *RateLimiter) *IngestHandler {
-	return &IngestHandler{producer: p, deduper: d, limiter: rl}
+	events, _ := otel.Meter("cdp/gateway").Int64Counter(
+		"cdp.events.ingested",
+		metric.WithDescription("Events accepted by the ingestion gateway"),
+	)
+	return &IngestHandler{producer: p, deduper: d, limiter: rl, events: events}
 }
 
 // Track records a single behavioral event.
@@ -55,6 +63,7 @@ func (h *IngestHandler) Track(
 	if err := h.producer.Produce(ctx, trackEnvelope(tenant, source, ev, eventID)); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
+	h.events.Add(ctx, 1, metric.WithAttributes(attribute.String("type", "track")))
 	return connect.NewResponse(&ingestv1.TrackResponse{EventId: eventID, Accepted: true}), nil
 }
 
@@ -126,6 +135,7 @@ func (h *IngestHandler) Batch(
 			continue
 		}
 		accepted++
+		h.events.Add(ctx, 1, metric.WithAttributes(attribute.String("type", "batch")))
 	}
 	return connect.NewResponse(&ingestv1.BatchResponse{Accepted: accepted, Rejected: rejected, Errors: errs}), nil
 }

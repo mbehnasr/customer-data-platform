@@ -7,14 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/mbehnasr/customer-data-platform/internal/processor"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
+	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
 )
 
@@ -33,6 +36,37 @@ func run() error {
 		return errors.New("DATABASE_URL and CLICKHOUSE_DSN are required")
 	}
 	ctx := context.Background()
+
+	tel, err := telemetry.Setup(ctx, "processor")
+	if err != nil {
+		return fmt.Errorf("telemetry: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = tel.Shutdown(sctx)
+	}()
+
+	// The processor has no RPC surface, so expose /metrics on its own small server.
+	metricsAddr := envOr("METRICS_ADDR", ":8091")
+	mmux := http.NewServeMux()
+	mmux.Handle("/metrics", tel.MetricsHandler)
+	mmux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	metricsSrv := &http.Server{Addr: metricsAddr, Handler: mmux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		slog.Info("processor metrics listening", "addr", metricsAddr)
+		if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("metrics server error", "err", err)
+		}
+	}()
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = metricsSrv.Shutdown(sctx)
+	}()
 
 	pool, err := storage.NewPool(ctx, dsn)
 	if err != nil {
