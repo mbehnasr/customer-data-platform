@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package cdp.segment.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SegmentService manages tenant-scoped audiences: rule definitions over profile
+// traits (Postgres) and behavioral event history (ClickHouse), with materialized
+// membership recomputed by the evaluator.
+service SegmentService {
+  rpc CreateSegment(CreateSegmentRequest) returns (CreateSegmentResponse);
+  rpc ListSegments(ListSegmentsRequest) returns (ListSegmentsResponse);
+  rpc GetSegment(GetSegmentRequest) returns (GetSegmentResponse);
+  rpc DeleteSegment(DeleteSegmentRequest) returns (DeleteSegmentResponse);
+  // EvaluateSegment recomputes membership now and returns the new count.
+  rpc EvaluateSegment(EvaluateSegmentRequest) returns (EvaluateSegmentResponse);
+  rpc ListSegmentMembers(ListSegmentMembersRequest) returns (ListSegmentMembersResponse);
+}
+
+// TraitOp compares a profile trait against a value.
+enum TraitOp {
+  TRAIT_OP_UNSPECIFIED = 0;
+  TRAIT_OP_EQ = 1;
+  TRAIT_OP_NEQ = 2;
+  TRAIT_OP_CONTAINS = 3; // case-insensitive substring
+  TRAIT_OP_GT = 4;       // numeric greater-than
+  TRAIT_OP_LT = 5;       // numeric less-than
+  TRAIT_OP_EXISTS = 6;   // trait key is present (value ignored)
+}
+
+// TraitCondition matches profiles whose trait satisfies op/value.
+message TraitCondition {
+  string trait = 1; // trait key, e.g. "plan"
+  TraitOp op = 2;
+  string value = 3;
+}
+
+// EventCondition matches users by behavior: performed event_name at least
+// min_count times within the last within_days days (0 = all time). With
+// negate=true it matches users who did NOT.
+message EventCondition {
+  string event_name = 1;
+  uint32 min_count = 2;   // defaults to 1
+  uint32 within_days = 3; // 0 = all time
+  bool negate = 4;
+}
+
+// SegmentDefinition is the rule tree; all conditions must hold (AND).
+message SegmentDefinition {
+  repeated TraitCondition trait_conditions = 1;
+  repeated EventCondition event_conditions = 2;
+}
+
+message Segment {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string description = 4;
+  SegmentDefinition definition = 5;
+  uint64 member_count = 6;
+  google.protobuf.Timestamp last_evaluated_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message CreateSegmentRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string description = 3;
+  SegmentDefinition definition = 4;
+}
+message CreateSegmentResponse {
+  Segment segment = 1;
+}
+
+message ListSegmentsRequest {
+  string tenant_id = 1;
+}
+message ListSegmentsResponse {
+  repeated Segment segments = 1;
+}
+
+message GetSegmentRequest {
+  string tenant_id = 1;
+  string segment_id = 2;
+}
+message GetSegmentResponse {
+  Segment segment = 1;
+}
+
+message DeleteSegmentRequest {
+  string tenant_id = 1;
+  string segment_id = 2;
+}
+message DeleteSegmentResponse {}
+
+message EvaluateSegmentRequest {
+  string tenant_id = 1;
+  string segment_id = 2;
+}
+message EvaluateSegmentResponse {
+  uint64 member_count = 1;
+}
+
+message ListSegmentMembersRequest {
+  string tenant_id = 1;
+  string segment_id = 2;
+  uint32 limit = 3;  // defaults to 50, capped at 200
+  uint32 offset = 4;
+}
+message ListSegmentMembersResponse {
+  repeated string user_ids = 1;
+}

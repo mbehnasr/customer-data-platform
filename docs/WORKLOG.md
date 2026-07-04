@@ -197,3 +197,14 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T14:42:55Z — `internal/processor/pipeline_test.go`
 - 2026-07-04T14:47:30Z — `docs/ROADMAP.md`
 - 2026-07-04T14:47:33Z — `docs/ROADMAP.md`
+- 2026-07-04T14:59:09Z — `web/src/lib/api.ts`
+- 2026-07-04T14:59:20Z — `web/src/app/page.tsx`
+- 2026-07-04T14:59:28Z — `web/src/app/page.tsx`
+- 2026-07-04T14:59:32Z — `web/src/app/page.tsx`
+- 2026-07-04T14:59:58Z — `web/src/app/page.tsx`
+- 2026-07-04T15:05:01Z — `db/migrations/00003_segments.sql`
+- 2026-07-04T15:05:05Z — `db/queries/segments.sql`
+- 2026-07-04T15:05:25Z — `proto/cdp/segment/v1/segment.proto`
+- 2026-07-04T15:06:30Z — `internal/controlplane/segments.go`
+- 2026-07-04T15:06:43Z — `cmd/controlplane/main.go`
+- 2026-07-04T15:06:44Z — `cmd/controlplane/main.go`

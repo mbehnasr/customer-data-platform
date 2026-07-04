@@ -18,6 +18,7 @@ import (
 
 	migrations "github.com/mbehnasr/customer-data-platform/db/migrations"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
@@ -63,6 +64,10 @@ func run() error {
 	mux := http.NewServeMux()
 	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool))
 	mux.Handle(path, handler)
+	segPath, segHandler := segmentv1connect.NewSegmentServiceHandler(
+		controlplane.NewSegmentHandler(pool, nil), // evaluator wired in M2.2
+	)
+	mux.Handle(segPath, segHandler)
 	mux.Handle("/metrics", tel.MetricsHandler)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
