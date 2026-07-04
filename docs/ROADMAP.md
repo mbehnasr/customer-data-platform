@@ -44,7 +44,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
    control-plane self-applies embedded migrations. Deployed to k3d and verified
    end-to-end (event → in-cluster gateway → processor → catalog).
 
-## M2 — Segmentation  ← current target
+## M2 — Segmentation
 
 - ✅ Unified profile store — merged identify traits + activity counters (built as
   part of the M1.4 processor).
@@ -63,11 +63,34 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
 ## M3 — Orchestration & messaging
 
-- ⬜ Journey/campaign builder
-- ⬜ Channel workers (push, email, SMS, in-app, WhatsApp)
-- ⬜ Triggers, frequency capping, A/B
+- ✅ Segment transitions — membership changes (real-time processor updates and
+  the control-plane sweep) publish enter/exit records to `segments.transitions`.
+- ✅ Campaigns — `cdp.campaign.v1.CampaignService`: a segment trigger (enter/exit)
+  fires a channel action with a Go-template message (`{{.Traits.x}}`), per-user
+  cooldown (frequency capping), pause/resume, delivery log. Console tab with a
+  sentence-style builder + delivery feed.
+- ✅ Channel worker — `cmd/worker` consumes transitions, renders with profile
+  traits, delivers (webhook POSTs for real; email/sms/push log-deliver behind a
+  pluggable seam), records sent/failed/skipped. Verified e2e on k3d: an event
+  pushed a computed trait over a segment threshold and both campaigns fired.
+- ⬜ Multi-step journeys (delays, branches), A/B testing, real ESP/SMS/push
+  provider integrations.
 
 ## M4 — Analytics
 
-- ⬜ Funnels, retention, cohorts over ClickHouse
-- ⬜ Dashboards
+- ✅ Funnels — `cdp.analytics.v1.AnalyticsService.Funnel`: ordered step
+  conversion via ClickHouse windowFunnel (2–8 steps, per-user window, lookback);
+  console funnel builder with conversion bars.
+- ✅ Retention — daily first-seen cohorts with per-day active counts; console
+  cohort grid shaded by retained fraction.
+- ⬜ Dashboards (saved reports), cohort exports, top-event trends.
+
+## M5 — Hardening (next up)
+
+- ⬜ **Console auth** — the ops console and Admin/Segment/Campaign/Analytics APIs
+  are currently unauthenticated; add operator login (sessions or OIDC) and
+  per-tenant authorization.
+- ⬜ **MinIO raw archive** — gateway writes the raw event stream to S3-compatible
+  storage for replay/backfill (deferred from M1.3).
+- ⬜ **CI e2e against k3d** — GitHub Actions job that boots k3d + deps, deploys
+  the Helm chart, and runs the ingest → profile → segment → campaign smoke test.
