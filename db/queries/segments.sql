@@ -9,6 +9,9 @@ SELECT * FROM segments WHERE tenant_id = $1 ORDER BY created_at DESC;
 -- name: GetSegment :one
 SELECT * FROM segments WHERE tenant_id = $1 AND id = $2;
 
+-- name: ListAllSegments :many
+SELECT * FROM segments ORDER BY created_at;
+
 -- name: DeleteSegment :execrows
 DELETE FROM segments WHERE tenant_id = $1 AND id = $2;
 

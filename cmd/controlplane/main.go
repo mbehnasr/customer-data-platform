@@ -20,6 +20,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
+	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
@@ -61,11 +62,33 @@ func run() error {
 	}
 	defer pool.Close()
 
+	// Segment evaluation needs ClickHouse for behavioral conditions; without a DSN
+	// the SegmentService still serves CRUD but EvaluateSegment is unimplemented.
+	var evaluator controlplane.SegmentEvaluator
+	if chDSN := os.Getenv("CLICKHOUSE_DSN"); chDSN != "" {
+		ch, cherr := storage.NewClickHouse(ctx, chDSN)
+		if cherr != nil {
+			return fmt.Errorf("connect clickhouse: %w", cherr)
+		}
+		defer func() { _ = ch.Close() }()
+		eval := segment.New(pool, ch)
+		evaluator = eval
+		interval, perr := time.ParseDuration(envOr("SEGMENT_EVAL_INTERVAL", "1m"))
+		if perr != nil {
+			return fmt.Errorf("parse SEGMENT_EVAL_INTERVAL: %w", perr)
+		}
+		loopCtx, loopStop := context.WithCancel(ctx)
+		defer loopStop()
+		go eval.RunLoop(loopCtx, interval)
+	} else {
+		slog.Warn("CLICKHOUSE_DSN not set; segment evaluation disabled")
+	}
+
 	mux := http.NewServeMux()
 	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool))
 	mux.Handle(path, handler)
 	segPath, segHandler := segmentv1connect.NewSegmentServiceHandler(
-		controlplane.NewSegmentHandler(pool, nil), // evaluator wired in M2.2
+		controlplane.NewSegmentHandler(pool, evaluator),
 	)
 	mux.Handle(segPath, segHandler)
 	mux.Handle("/metrics", tel.MetricsHandler)

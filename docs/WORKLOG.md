@@ -208,3 +208,9 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T15:06:30Z — `internal/controlplane/segments.go`
 - 2026-07-04T15:06:43Z — `cmd/controlplane/main.go`
 - 2026-07-04T15:06:44Z — `cmd/controlplane/main.go`
+- 2026-07-04T15:08:14Z — `db/queries/segments.sql`
+- 2026-07-04T15:08:48Z — `internal/segment/evaluator.go`
+- 2026-07-04T15:09:05Z — `internal/segment/loop.go`
+- 2026-07-04T15:09:27Z — `cmd/controlplane/main.go`
+- 2026-07-04T15:09:56Z — `internal/segment/evaluator.go`
+- 2026-07-04T15:10:22Z — `internal/segment/evaluator_test.go`

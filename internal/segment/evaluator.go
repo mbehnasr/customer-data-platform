@@ -1,0 +1,199 @@
+// Package segment computes segment membership: trait conditions filter profiles
+// in Postgres, behavioral event conditions resolve user sets in ClickHouse, and
+// the intersection is materialized into segment_members.
+package segment
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	segmentv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1"
+	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
+)
+
+// Evaluator recomputes segment membership on demand.
+type Evaluator struct {
+	pool      *pgxpool.Pool
+	ch        driver.Conn
+	evaluated metric.Int64Counter
+}
+
+// New builds an evaluator over the control-plane pool and a ClickHouse connection.
+func New(pool *pgxpool.Pool, ch driver.Conn) *Evaluator {
+	evaluated, _ := otel.Meter("cdp/segment").Int64Counter(
+		"cdp.segments.evaluated",
+		metric.WithDescription("Segment membership evaluations"),
+	)
+	return &Evaluator{pool: pool, ch: ch, evaluated: evaluated}
+}
+
+// Evaluate recomputes membership for seg and replaces segment_members, returning
+// the new member count.
+func (e *Evaluator) Evaluate(ctx context.Context, seg dbgen.Segment) (int64, error) {
+	def := &segmentv1.SegmentDefinition{}
+	if err := protojson.Unmarshal(seg.Definition, def); err != nil {
+		return 0, fmt.Errorf("decode definition: %w", err)
+	}
+
+	// Candidate set: profiles matching every trait condition.
+	users, err := e.traitCandidates(ctx, seg, def.GetTraitConditions())
+	if err != nil {
+		return 0, err
+	}
+
+	// Narrow by behavior: each event condition intersects (or subtracts) the set
+	// of users who performed the event enough times in the window.
+	for _, ec := range def.GetEventConditions() {
+		if len(users) == 0 {
+			break
+		}
+		did, err := e.eventSet(ctx, seg.TenantID.String(), ec)
+		if err != nil {
+			return 0, err
+		}
+		kept := users[:0]
+		for _, u := range users {
+			if did[u] != ec.GetNegate() {
+				kept = append(kept, u)
+			}
+		}
+		users = kept
+	}
+
+	if err := e.replaceMembers(ctx, seg, users); err != nil {
+		return 0, err
+	}
+	e.evaluated.Add(ctx, 1)
+	return int64(len(users)), nil
+}
+
+// traitCandidates selects user_ids from profiles matching all trait conditions.
+// Conditions compile to parameterized SQL over the traits JSONB column.
+func (e *Evaluator) traitCandidates(
+	ctx context.Context, seg dbgen.Segment, conds []*segmentv1.TraitCondition,
+) ([]string, error) {
+	var sb strings.Builder
+	sb.WriteString("SELECT user_id FROM profiles WHERE tenant_id = $1")
+	args := []any{seg.TenantID}
+	for _, tc := range conds {
+		key := len(args) + 1
+		switch tc.GetOp() {
+		case segmentv1.TraitOp_TRAIT_OP_EQ:
+			fmt.Fprintf(&sb, " AND traits->>$%d = $%d", key, key+1)
+			args = append(args, tc.GetTrait(), tc.GetValue())
+		case segmentv1.TraitOp_TRAIT_OP_NEQ:
+			fmt.Fprintf(&sb, " AND (traits->>$%d) IS DISTINCT FROM $%d", key, key+1)
+			args = append(args, tc.GetTrait(), tc.GetValue())
+		case segmentv1.TraitOp_TRAIT_OP_CONTAINS:
+			fmt.Fprintf(&sb, " AND coalesce(traits->>$%d, '') ILIKE '%%' || $%d || '%%'", key, key+1)
+			args = append(args, tc.GetTrait(), tc.GetValue())
+		case segmentv1.TraitOp_TRAIT_OP_GT, segmentv1.TraitOp_TRAIT_OP_LT:
+			val, err := strconv.ParseFloat(tc.GetValue(), 64)
+			if err != nil {
+				return nil, fmt.Errorf("trait %q: %s needs a numeric value: %w", tc.GetTrait(), tc.GetOp(), err)
+			}
+			op := ">"
+			if tc.GetOp() == segmentv1.TraitOp_TRAIT_OP_LT {
+				op = "<"
+			}
+			fmt.Fprintf(&sb,
+				" AND jsonb_typeof(traits->$%d) = 'number' AND (traits->>$%d)::numeric %s $%d",
+				key, key, op, key+1)
+			args = append(args, tc.GetTrait(), val)
+		case segmentv1.TraitOp_TRAIT_OP_EXISTS:
+			fmt.Fprintf(&sb, " AND traits ? $%d", key)
+			args = append(args, tc.GetTrait())
+		default:
+			return nil, fmt.Errorf("trait %q: unsupported op %v", tc.GetTrait(), tc.GetOp())
+		}
+	}
+
+	rows, err := e.pool.Query(ctx, sb.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query profiles: %w", err)
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("collect profiles: %w", err)
+	}
+	return users, nil
+}
+
+// eventSet returns the users who performed the event at least min_count times
+// within the window.
+func (e *Evaluator) eventSet(
+	ctx context.Context, tenantID string, ec *segmentv1.EventCondition,
+) (map[string]bool, error) {
+	minCount := ec.GetMinCount()
+	if minCount == 0 {
+		minCount = 1
+	}
+	q := `SELECT user_id FROM events
+		WHERE tenant_id = ? AND name = ? AND user_id != ''`
+	args := []any{tenantID, ec.GetEventName()}
+	if d := ec.GetWithinDays(); d > 0 {
+		q += " AND received_at >= now() - toIntervalDay(?)"
+		args = append(args, d)
+	}
+	q += " GROUP BY user_id HAVING count() >= ?"
+	args = append(args, minCount)
+
+	rows, err := e.ch.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query events for %q: %w", ec.GetEventName(), err)
+	}
+	defer func() { _ = rows.Close() }()
+	set := make(map[string]bool)
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, fmt.Errorf("scan user_id: %w", err)
+		}
+		set[u] = true
+	}
+	return set, rows.Err()
+}
+
+// replaceMembers swaps the materialized membership and updates the cached count
+// in one transaction.
+func (e *Evaluator) replaceMembers(ctx context.Context, seg dbgen.Segment, users []string) error {
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	qtx := dbgen.New(tx)
+	if err := qtx.DeleteSegmentMembers(ctx, seg.ID); err != nil {
+		return fmt.Errorf("clear members: %w", err)
+	}
+	if len(users) > 0 {
+		rows := make([]dbgen.InsertSegmentMembersParams, len(users))
+		for i, u := range users {
+			rows[i] = dbgen.InsertSegmentMembersParams{
+				SegmentID: seg.ID,
+				TenantID:  seg.TenantID,
+				UserID:    u,
+			}
+		}
+		if _, err := qtx.InsertSegmentMembers(ctx, rows); err != nil {
+			return fmt.Errorf("insert members: %w", err)
+		}
+	}
+	if err := qtx.SetSegmentEvaluated(ctx, dbgen.SetSegmentEvaluatedParams{
+		ID:          seg.ID,
+		MemberCount: int64(len(users)),
+	}); err != nil {
+		return fmt.Errorf("update segment: %w", err)
+	}
+	return tx.Commit(ctx)
+}
