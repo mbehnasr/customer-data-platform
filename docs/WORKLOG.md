@@ -195,3 +195,5 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T14:41:17Z — `internal/controlplane/admin.go`
 - 2026-07-04T14:41:57Z — `internal/controlplane/admin.go`
 - 2026-07-04T14:42:55Z — `internal/processor/pipeline_test.go`
+- 2026-07-04T14:47:30Z — `docs/ROADMAP.md`
+- 2026-07-04T14:47:33Z — `docs/ROADMAP.md`

@@ -17,14 +17,17 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 1. ✅ **Control-plane schema** — Postgres migrations: `tenants`, `sources`, `api_keys`,
    `event_schemas` + `event_properties` catalog, `identity_edges`. sqlc queries + dbgen.
 2. ✅ **Control-plane Admin API** — `cdp.admin.v1.AdminService` (Connect): create/list
-   tenants & sources, mint API keys (hashed secrets), event schema catalog, ingestion
+   tenants & sources, mint API keys (hashed secrets), event schema catalog, unified
+   profiles (`ListProfiles`/`GetProfile` with linked anonymous ids), ingestion
    health stub. Backed by sqlc; verified via integration test + HTTP smoke.
 3. ✅ **Ingestion Gateway** — `Track`/`Identify`/`Batch` Connect endpoints; API-key auth,
    per-tenant Redis rate-limit + dedup, produce to Redpanda `events.raw`. (MinIO raw
    archive deferred to a follow-up.)
 4. ✅ **Processor** — consume `events.raw`; schema-registry auto-register (+ drift);
-   identity resolution (anon ↔ user graph); write to ClickHouse. (Dedicated profiles
-   table + dead-letter topic deferred.)
+   identity resolution (anon ↔ user graph); unified profile store (merged identify
+   traits + activity counters); write to ClickHouse. Poison messages (undecodable or
+   permanently failing events) route to the `events.dlq` dead-letter topic with the
+   failure reason in headers instead of blocking the partition.
 5. ✅ **ClickHouse schema** — events table (monthly-partitioned, tenant-scoped MergeTree).
    (Materialized-view rollups deferred.)
 6. ✅ **JS Web SDK** — `track`/`identify`, persisted anon id, batching, retry, keepalive
