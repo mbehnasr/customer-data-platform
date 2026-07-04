@@ -282,3 +282,10 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T20:45:31Z — `cmd/worker/main.go`
 - 2026-07-04T20:45:45Z — `deploy/helm/cdp/templates/worker.yaml`
 - 2026-07-04T20:45:57Z — `deploy/helm/cdp/values.yaml`
+- 2026-07-04T20:47:01Z — `web/src/lib/connect.ts`
+- 2026-07-04T20:47:03Z — `web/next.config.mjs`
+- 2026-07-04T20:47:15Z — `web/src/lib/api.ts`
+- 2026-07-04T20:47:22Z — `web/src/lib/api.ts`
+- 2026-07-04T20:47:40Z — `web/src/app/page.tsx`
+- 2026-07-04T20:47:42Z — `web/src/app/page.tsx`
+- 2026-07-04T20:48:22Z — `web/src/app/page.tsx`

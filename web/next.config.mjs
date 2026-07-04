@@ -13,6 +13,10 @@ const nextConfig = {
         destination: `${controlplane}/cdp.segment.v1.SegmentService/:method`,
       },
       {
+        source: "/cdp.campaign.v1.CampaignService/:method",
+        destination: `${controlplane}/cdp.campaign.v1.CampaignService/:method`,
+      },
+      {
         source: "/live/events",
         destination: `${controlplane}/live/events`,
       },

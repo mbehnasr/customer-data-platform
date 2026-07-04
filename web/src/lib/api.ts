@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SegmentDefinitionSchema } from "@/gen/cdp/segment/v1/segment_pb";
 
-import { adminClient, segmentClient } from "./connect";
+import { adminClient, campaignClient, segmentClient } from "./connect";
 
 export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
@@ -137,6 +137,57 @@ export function useEvaluateSegment(tenantId: string) {
       void qc.invalidateQueries({ queryKey: ["segments", tenantId] });
       void qc.invalidateQueries({ queryKey: ["segment-members", tenantId, segmentId] });
     },
+  });
+}
+
+export function useCampaigns(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["campaigns", tenantId],
+    queryFn: () => campaignClient.listCampaigns({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
+export function useCreateCampaign(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      name: string;
+      segmentId: string;
+      trigger: number;
+      channel: number;
+      configJson: string;
+      subject: string;
+      body: string;
+      cooldownHours: number;
+    }) => campaignClient.createCampaign({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["campaigns", tenantId] }),
+  });
+}
+
+export function useSetCampaignStatus(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { campaignId: string; status: number }) =>
+      campaignClient.setCampaignStatus({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["campaigns", tenantId] }),
+  });
+}
+
+export function useDeleteCampaign(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (campaignId: string) => campaignClient.deleteCampaign({ tenantId, campaignId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["campaigns", tenantId] }),
+  });
+}
+
+export function useDeliveries(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["deliveries", tenantId],
+    queryFn: () => campaignClient.listDeliveries({ tenantId: tenantId!, limit: 50 }),
+    enabled: Boolean(tenantId),
+    refetchInterval: 5000, // the worker writes these asynchronously
   });
 }
 
