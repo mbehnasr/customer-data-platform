@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
+	"github.com/mbehnasr/customer-data-platform/internal/live"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
@@ -108,6 +110,22 @@ func run() error {
 		controlplane.NewSegmentHandler(pool, evaluator),
 	)
 	mux.Handle(segPath, segHandler)
+
+	// Live event inspector: tap events.raw and stream per-tenant SSE to the console.
+	if brokers := os.Getenv("REDPANDA_BROKERS"); brokers != "" {
+		broker := live.NewBroker()
+		tapCtx, tapStop := context.WithCancel(ctx)
+		defer tapStop()
+		go func() {
+			if err := live.RunTap(tapCtx, strings.Split(brokers, ","), envOr("EVENTS_TOPIC", "events.raw"), broker); err != nil {
+				slog.Error("live tap exited", "err", err)
+			}
+		}()
+		mux.Handle("/live/events", live.Handler(broker))
+	} else {
+		slog.Warn("REDPANDA_BROKERS not set; live event inspector disabled")
+	}
+
 	mux.Handle("/metrics", tel.MetricsHandler)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

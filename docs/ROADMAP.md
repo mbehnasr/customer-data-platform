@@ -32,10 +32,10 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
    (Materialized-view rollups deferred.)
 6. ✅ **JS Web SDK** — `track`/`identify`, persisted anon id, batching, retry, keepalive
    flush; ESM + `<script>` bundle. Gateway CORS. Verified browser → gateway → catalog.
-7. 🚧 **Ops Console** — Next.js: tabbed tenant view — workspace / source / API-key
+7. ✅ **Ops Console** — Next.js: tabbed tenant view — workspace / source / API-key
    management (one-time secret reveal), event schema catalog, profiles (traits +
-   linked anonymous ids), segments (rule builder + members). (Live SSE event
-   inspector deferred.)
+   linked anonymous ids), segments (rule builder + members), and a live SSE event
+   inspector (control-plane taps `events.raw` and streams per-tenant).
 8. ✅ **Observability** — OpenTelemetry metrics (Prometheus `/metrics`) + optional OTLP
    traces across all services; `cdp.events.ingested`/`cdp.events.processed` counters +
    otelhttp RED metrics. Prometheus + Grafana stack (`deploy/local/k8s/observability.yaml`)
@@ -47,13 +47,17 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 ## M2 — Segmentation  ← current target
 
 - ✅ Unified profile store — merged identify traits + activity counters (built as
-  part of the M1.4 processor; computed traits deferred).
+  part of the M1.4 processor).
+- ✅ Computed traits — tenant-defined rollups over event history (count/sum/min/max
+  of a numeric property, optional day window) aggregated in ClickHouse each refresh
+  tick and merged into profile traits, so segments filter on them like any trait.
 - ✅ Segment engine — `cdp.segment.v1.SegmentService`: trait conditions over profile
   JSONB (eq/neq/contains/gt/lt/exists) AND behavioral conditions over ClickHouse
   ("did / did not do X ≥ N times in last D days"). Membership materialized in
-  `segment_members` by on-demand evaluation plus a periodic control-plane loop
-  (`SEGMENT_EVAL_INTERVAL`, default 1m). Verified end-to-end on k3d.
-  (Real-time per-event membership updates deferred to M3.)
+  `segment_members` three ways: on-demand evaluation, a periodic control-plane
+  sweep (`SEGMENT_EVAL_INTERVAL`, default 1m; recomputes traits first), and
+  real-time per-user updates applied by the processor as events land (M3
+  groundwork). Verified end-to-end on k3d.
 - ✅ Segment APIs + console UI — Segments tab: rule builder, member counts,
   evaluate-now, member listing.
 
