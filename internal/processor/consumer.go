@@ -15,24 +15,35 @@ import (
 // Consumer reads event envelopes from Redpanda and hands batches to the Pipeline.
 // It commits offsets only after a batch is processed successfully, giving
 // at-least-once delivery (dedup at the gateway makes the path effectively idempotent).
+// Poison messages — undecodable records or events that fail permanently — are
+// republished to the dead-letter topic instead of blocking the partition.
 type Consumer struct {
 	client   *kgo.Client
 	pipeline *Pipeline
+	dlq      *DeadLetterer
 }
 
-// NewConsumer joins the consumer group and subscribes to topic.
-func NewConsumer(brokers []string, group, topic string, pipeline *Pipeline) (*Consumer, error) {
+// poisonRecord pairs an unprocessable record with why it failed.
+type poisonRecord struct {
+	rec    *kgo.Record
+	reason string
+}
+
+// NewConsumer joins the consumer group and subscribes to topic; poison messages are
+// produced to dlqTopic over the same connection.
+func NewConsumer(brokers []string, group, topic, dlqTopic string, pipeline *Pipeline) (*Consumer, error) {
 	cl, err := kgo.NewClient(
 		kgo.SeedBrokers(brokers...),
 		kgo.ConsumerGroup(group),
 		kgo.ConsumeTopics(topic),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.DisableAutoCommit(),
+		kgo.AllowAutoTopicCreation(), // for the dead-letter topic
 	)
 	if err != nil {
 		return nil, fmt.Errorf("kafka consumer: %w", err)
 	}
-	return &Consumer{client: cl, pipeline: pipeline}, nil
+	return &Consumer{client: cl, pipeline: pipeline, dlq: NewDeadLetterer(cl, dlqTopic)}, nil
 }
 
 // Run polls and processes until ctx is cancelled.
@@ -55,31 +66,59 @@ func (c *Consumer) Run(ctx context.Context) error {
 			continue
 		}
 
-		batch := make([]event.Envelope, 0, fetches.NumRecords())
-		records := make([]*kgo.Record, 0, fetches.NumRecords())
+		var (
+			batch   []event.Envelope // decoded envelopes; batch[i] came from records[i]
+			records []*kgo.Record
+			all     []*kgo.Record // every fetched record, for the offset commit
+			poison  []poisonRecord
+		)
 		fetches.EachRecord(func(r *kgo.Record) {
+			all = append(all, r)
 			var env event.Envelope
 			if err := json.Unmarshal(r.Value, &env); err != nil {
-				// Malformed record: drop it (a dead-letter topic is a future refinement).
-				slog.Error("skip undecodable record", "offset", r.Offset, "err", err)
+				poison = append(poison, poisonRecord{rec: r, reason: "undecodable envelope: " + err.Error()})
 				return
 			}
 			batch = append(batch, env)
 			records = append(records, r)
 		})
-		if len(batch) == 0 {
+		if len(all) == 0 {
 			continue
 		}
 
-		if err := c.pipeline.Process(ctx, batch); err != nil {
-			// Do not commit: the batch is redelivered and retried.
-			slog.Error("process batch failed; not committing", "size", len(batch), "err", err)
-			continue
+		if len(batch) > 0 {
+			dead, err := c.pipeline.Process(ctx, batch)
+			if err != nil {
+				// Transient failure: do not commit, the batch is redelivered and retried.
+				slog.Error("process batch failed; not committing", "size", len(batch), "err", err)
+				continue
+			}
+			for _, d := range dead {
+				poison = append(poison, poisonRecord{rec: records[d.Index], reason: d.Reason})
+			}
 		}
-		if err := c.client.CommitRecords(ctx, records...); err != nil {
+		if !c.deadLetter(ctx, poison) {
+			continue // DLQ unavailable: retry the whole batch rather than lose records
+		}
+		if err := c.client.CommitRecords(ctx, all...); err != nil {
 			slog.Error("commit failed", "err", err)
 		}
 	}
+}
+
+// deadLetter republishes poison records; false means a publish failed and offsets
+// must not be committed.
+func (c *Consumer) deadLetter(ctx context.Context, poison []poisonRecord) bool {
+	for _, p := range poison {
+		if err := c.dlq.Send(ctx, p.rec, p.reason); err != nil {
+			slog.Error("dead-letter publish failed; not committing",
+				"partition", p.rec.Partition, "offset", p.rec.Offset, "err", err)
+			return false
+		}
+		slog.Warn("event dead-lettered",
+			"partition", p.rec.Partition, "offset", p.rec.Offset, "reason", p.reason)
+	}
+	return true
 }
 
 // Close closes the underlying client.

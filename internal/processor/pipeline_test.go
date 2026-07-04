@@ -60,8 +60,12 @@ func TestPipelineEnrich(t *testing.T) {
 		Properties:  map[string]any{"sku": "ABC", "price": float64(42), "in_stock": true},
 		ReceivedAt:  time.Now().UTC(),
 	}
-	if err := pipe.Process(ctx, []event.Envelope{env}); err != nil {
+	dead, err := pipe.Process(ctx, []event.Envelope{env})
+	if err != nil {
 		t.Fatalf("process: %v", err)
+	}
+	if len(dead) != 0 {
+		t.Fatalf("dead letters = %+v, want none", dead)
 	}
 
 	if len(sink.got) != 1 {
@@ -92,5 +96,58 @@ func TestPipelineEnrich(t *testing.T) {
 	}
 	if len(users) != 1 || users[0] != "user-1" {
 		t.Errorf("users = %v, want [user-1]", users)
+	}
+}
+
+// A poison message (here: an event whose tenant does not exist, causing an FK
+// violation) must be returned as a dead letter, not fail the batch — the good
+// event still reaches the sink.
+func TestPipelinePoisonMessage(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping pipeline integration test")
+	}
+	ctx := context.Background()
+	pool, err := storage.NewPool(ctx, dsn)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+	q := dbgen.New(pool)
+
+	tenant, err := q.CreateTenant(ctx, dbgen.CreateTenantParams{
+		Name: "Poison",
+		Slug: "poison-" + uuid.NewString()[:8],
+		Plan: "free",
+	})
+	if err != nil {
+		t.Fatalf("create tenant: %v", err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, "DELETE FROM tenants WHERE id = $1", tenant.ID) })
+
+	sink := &fakeSink{}
+	pipe := processor.NewPipeline(q, sink)
+
+	good := event.Envelope{
+		Type:       event.TypeTrack,
+		TenantID:   tenant.ID.String(),
+		EventID:    uuid.NewString(),
+		SourceID:   uuid.NewString(),
+		Name:       "checkout_started",
+		ReceivedAt: time.Now().UTC(),
+	}
+	poison := good
+	poison.EventID = uuid.NewString()
+	poison.TenantID = uuid.NewString() // no such tenant: FK violation in the registry
+
+	dead, err := pipe.Process(ctx, []event.Envelope{poison, good})
+	if err != nil {
+		t.Fatalf("process: %v", err)
+	}
+	if len(dead) != 1 || dead[0].Index != 0 {
+		t.Fatalf("dead letters = %+v, want exactly index 0", dead)
+	}
+	if len(sink.got) != 1 || sink.got[0].EventID != good.EventID {
+		t.Fatalf("sink received %+v, want only the good event", sink.got)
 	}
 }

@@ -179,3 +179,9 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T09:27:18Z — `deploy/local/k8s/observability.yaml`
 - 2026-07-04T09:38:48Z — `Taskfile.yml`
 - 2026-07-04T09:38:49Z — `docs/ROADMAP.md`
+- 2026-07-04T09:53:04Z — `internal/processor/deadletter.go`
+- 2026-07-04T09:53:23Z — `internal/processor/pipeline.go`
+- 2026-07-04T09:53:46Z — `internal/processor/consumer.go`
+- 2026-07-04T14:38:11Z — `cmd/processor/main.go`
+- 2026-07-04T14:38:13Z — `internal/processor/pipeline_test.go`
+- 2026-07-04T14:38:32Z — `internal/processor/pipeline_test.go`

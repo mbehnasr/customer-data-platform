@@ -89,8 +89,9 @@ func run() error {
 
 	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
 	topic := envOr("EVENTS_TOPIC", "events.raw")
+	dlqTopic := envOr("EVENTS_DLQ_TOPIC", processor.TopicEventsDLQ)
 	group := envOr("PROCESSOR_GROUP", "cdp-processor")
-	consumer, err := processor.NewConsumer(brokers, group, topic, pipeline)
+	consumer, err := processor.NewConsumer(brokers, group, topic, dlqTopic, pipeline)
 	if err != nil {
 		return fmt.Errorf("start consumer: %w", err)
 	}
@@ -98,7 +99,7 @@ func run() error {
 
 	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	slog.Info("processor started", "version", version.Version, "topic", topic, "group", group)
+	slog.Info("processor started", "version", version.Version, "topic", topic, "dlq", dlqTopic, "group", group)
 	return consumer.Run(stopCtx)
 }
 

@@ -34,25 +34,62 @@ func NewPipeline(q dbgen.Querier, sink Sink) *Pipeline {
 	return &Pipeline{q: q, sink: sink, processed: processed}
 }
 
+// DeadLetter flags one envelope of a processed batch as permanently failed;
+// Index refers into the slice given to Process.
+type DeadLetter struct {
+	Index  int
+	Reason string
+}
+
 // Process registers schemas, resolves identities, and writes the batch to the sink.
-func (p *Pipeline) Process(ctx context.Context, envs []event.Envelope) error {
-	for _, e := range envs {
-		tenantID, err := uuid.Parse(e.TenantID)
-		if err != nil {
-			return fmt.Errorf("parse tenant_id %q: %w", e.TenantID, err)
+// Envelopes that fail permanently (poison messages) are excluded from the sink write
+// and returned as dead letters; a transient failure returns an error so the caller
+// leaves offsets uncommitted and the batch is redelivered.
+func (p *Pipeline) Process(ctx context.Context, envs []event.Envelope) ([]DeadLetter, error) {
+	var dead []DeadLetter
+	deadIdx := make(map[int]bool)
+	for i, e := range envs {
+		err := p.enrich(ctx, e)
+		if err == nil {
+			continue
 		}
-		if err := p.registerSchema(ctx, tenantID, e); err != nil {
-			return err
+		if !isPermanent(err) {
+			return nil, err
 		}
-		if err := p.resolveIdentity(ctx, tenantID, e); err != nil {
-			return err
+		dead = append(dead, DeadLetter{Index: i, Reason: err.Error()})
+		deadIdx[i] = true
+	}
+
+	keep := envs
+	if len(dead) > 0 {
+		keep = make([]event.Envelope, 0, len(envs)-len(dead))
+		for i, e := range envs {
+			if !deadIdx[i] {
+				keep = append(keep, e)
+			}
 		}
 	}
-	if err := p.sink.Insert(ctx, envs); err != nil {
-		return fmt.Errorf("sink insert: %w", err)
+	if len(keep) == 0 {
+		return dead, nil
 	}
-	p.processed.Add(ctx, int64(len(envs)))
-	return nil
+	if err := p.sink.Insert(ctx, keep); err != nil {
+		return nil, fmt.Errorf("sink insert: %w", err)
+	}
+	p.processed.Add(ctx, int64(len(keep)))
+	return dead, nil
+}
+
+// enrich runs the per-event Postgres side effects: schema registry, identity
+// resolution, and the unified profile.
+func (p *Pipeline) enrich(ctx context.Context, e event.Envelope) error {
+	tenantID, err := uuid.Parse(e.TenantID)
+	if err != nil {
+		return permanent(fmt.Errorf("parse tenant_id %q: %w", e.TenantID, err))
+	}
+	if err := p.registerSchema(ctx, tenantID, e); err != nil {
+		return err
+	}
+	return p.resolveIdentity(ctx, tenantID, e)
 }
 
 // registerSchema auto-registers the event name and its property shapes, updating the
