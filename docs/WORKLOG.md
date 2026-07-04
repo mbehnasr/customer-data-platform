@@ -185,3 +185,13 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-04T14:38:11Z — `cmd/processor/main.go`
 - 2026-07-04T14:38:13Z — `internal/processor/pipeline_test.go`
 - 2026-07-04T14:38:32Z — `internal/processor/pipeline_test.go`
+- 2026-07-04T14:39:38Z — `db/migrations/00002_profiles.sql`
+- 2026-07-04T14:39:41Z — `db/queries/profiles.sql`
+- 2026-07-04T14:40:00Z — `internal/processor/pipeline.go`
+- 2026-07-04T14:40:04Z — `internal/processor/pipeline.go`
+- 2026-07-04T14:40:30Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-04T14:40:35Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-04T14:41:08Z — `internal/controlplane/admin.go`
+- 2026-07-04T14:41:17Z — `internal/controlplane/admin.go`
+- 2026-07-04T14:41:57Z — `internal/controlplane/admin.go`
+- 2026-07-04T14:42:55Z — `internal/processor/pipeline_test.go`

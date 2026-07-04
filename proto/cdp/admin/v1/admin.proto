@@ -13,6 +13,8 @@ service AdminService {
   rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
   rpc CreateApiKey(CreateApiKeyRequest) returns (CreateApiKeyResponse);
   rpc ListEventSchemas(ListEventSchemasRequest) returns (ListEventSchemasResponse);
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
   rpc GetIngestionHealth(GetIngestionHealthRequest) returns (GetIngestionHealthResponse);
 }
 
@@ -97,6 +99,38 @@ message ListEventSchemasRequest {
 }
 message ListEventSchemasResponse {
   repeated EventSchema schemas = 1;
+}
+
+// Profile is the unified view of an identified user: merged identify traits plus
+// activity counters maintained by the processor.
+message Profile {
+  string id = 1;
+  string tenant_id = 2;
+  string user_id = 3;
+  string traits_json = 4; // merged traits as a JSON object string
+  uint64 event_count = 5;
+  google.protobuf.Timestamp first_seen = 6;
+  google.protobuf.Timestamp last_seen = 7;
+  // Anonymous ids linked to this user via the identity graph (GetProfile only).
+  repeated string anonymous_ids = 8;
+}
+
+message ListProfilesRequest {
+  string tenant_id = 1;
+  uint32 limit = 2;  // defaults to 50, capped at 200
+  uint32 offset = 3;
+}
+message ListProfilesResponse {
+  repeated Profile profiles = 1;
+  uint64 total = 2; // total profiles for the tenant, for pagination
+}
+
+message GetProfileRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+}
+message GetProfileResponse {
+  Profile profile = 1;
 }
 
 message GetIngestionHealthRequest {

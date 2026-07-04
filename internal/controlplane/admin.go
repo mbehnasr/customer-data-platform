@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -183,6 +184,75 @@ func (h *AdminHandler) ListEventSchemas(
 	return connect.NewResponse(&adminv1.ListEventSchemasResponse{Schemas: out}), nil
 }
 
+// ListProfiles pages through a tenant's unified profiles, most recently active first.
+func (h *AdminHandler) ListProfiles(
+	ctx context.Context, req *connect.Request[adminv1.ListProfilesRequest],
+) (*connect.Response[adminv1.ListProfilesResponse], error) {
+	tenantID, err := uuid.Parse(req.Msg.GetTenantId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid tenant_id: %w", err))
+	}
+	limit := req.Msg.GetLimit()
+	if limit == 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := req.Msg.GetOffset()
+	if offset > math.MaxInt32 {
+		offset = math.MaxInt32
+	}
+	rows, err := h.q.ListProfiles(ctx, dbgen.ListProfilesParams{
+		TenantID: tenantID,
+		Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
+		Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list profiles: %w", err))
+	}
+	total, err := h.q.CountProfiles(ctx, tenantID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("count profiles: %w", err))
+	}
+	out := make([]*adminv1.Profile, len(rows))
+	for i, p := range rows {
+		out[i] = toProfilePB(p)
+	}
+	return connect.NewResponse(&adminv1.ListProfilesResponse{Profiles: out, Total: safeUint64(total)}), nil
+}
+
+// GetProfile returns one profile plus the anonymous ids linked to it in the
+// identity graph.
+func (h *AdminHandler) GetProfile(
+	ctx context.Context, req *connect.Request[adminv1.GetProfileRequest],
+) (*connect.Response[adminv1.GetProfileResponse], error) {
+	tenantID, err := uuid.Parse(req.Msg.GetTenantId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid tenant_id: %w", err))
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("user_id is required"))
+	}
+	row, err := h.q.GetProfile(ctx, dbgen.GetProfileParams{
+		TenantID: tenantID,
+		UserID:   req.Msg.GetUserId(),
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("profile not found: %w", err))
+	}
+	pb := toProfilePB(row)
+	anons, err := h.q.ListAnonymousByUser(ctx, dbgen.ListAnonymousByUserParams{
+		TenantID: tenantID,
+		UserID:   row.UserID,
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list linked anonymous ids: %w", err))
+	}
+	pb.AnonymousIds = anons
+	return connect.NewResponse(&adminv1.GetProfileResponse{Profile: pb}), nil
+}
+
 // GetIngestionHealth currently returns an empty snapshot. Real metrics arrive with the
 // processor + ClickHouse in M1.4 (events/rejects per hour, consumer lag).
 func (h *AdminHandler) GetIngestionHealth(
@@ -218,6 +288,22 @@ func toSourcePB(s dbgen.Source) *adminv1.Source {
 		Name:      s.Name,
 		Kind:      s.Kind,
 		CreatedAt: tspb(s.CreatedAt),
+	}
+}
+
+func toProfilePB(p dbgen.Profile) *adminv1.Profile {
+	traits := "{}"
+	if len(p.Traits) > 0 {
+		traits = string(p.Traits)
+	}
+	return &adminv1.Profile{
+		Id:         p.ID.String(),
+		TenantId:   p.TenantID.String(),
+		UserId:     p.UserID,
+		TraitsJson: traits,
+		EventCount: safeUint64(p.EventCount),
+		FirstSeen:  tspb(p.FirstSeen),
+		LastSeen:   tspb(p.LastSeen),
 	}
 }
 

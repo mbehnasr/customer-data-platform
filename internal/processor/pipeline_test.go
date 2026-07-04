@@ -2,6 +2,7 @@ package processor_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"testing"
 	"time"
@@ -96,6 +97,34 @@ func TestPipelineEnrich(t *testing.T) {
 	}
 	if len(users) != 1 || users[0] != "user-1" {
 		t.Errorf("users = %v, want [user-1]", users)
+	}
+
+	// The track event above touched the profile; an identify merges traits into it.
+	identify := event.Envelope{
+		Type:       event.TypeIdentify,
+		TenantID:   tenant.ID.String(),
+		EventID:    uuid.NewString(),
+		SourceID:   uuid.NewString(),
+		UserID:     "user-1",
+		Properties: map[string]any{"plan": "pro", "email": "u1@example.com"},
+		ReceivedAt: time.Now().UTC(),
+	}
+	if _, err := pipe.Process(ctx, []event.Envelope{identify}); err != nil {
+		t.Fatalf("process identify: %v", err)
+	}
+	prof, err := q.GetProfile(ctx, dbgen.GetProfileParams{TenantID: tenant.ID, UserID: "user-1"})
+	if err != nil {
+		t.Fatalf("get profile: %v", err)
+	}
+	if prof.EventCount != 2 {
+		t.Errorf("event_count = %d, want 2", prof.EventCount)
+	}
+	var traits map[string]any
+	if err := json.Unmarshal(prof.Traits, &traits); err != nil {
+		t.Fatalf("unmarshal traits: %v", err)
+	}
+	if traits["plan"] != "pro" || traits["email"] != "u1@example.com" {
+		t.Errorf("traits = %v, want plan/email merged", traits)
 	}
 }
 

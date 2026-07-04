@@ -2,6 +2,7 @@ package processor
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -89,7 +90,10 @@ func (p *Pipeline) enrich(ctx context.Context, e event.Envelope) error {
 	if err := p.registerSchema(ctx, tenantID, e); err != nil {
 		return err
 	}
-	return p.resolveIdentity(ctx, tenantID, e)
+	if err := p.resolveIdentity(ctx, tenantID, e); err != nil {
+		return err
+	}
+	return p.updateProfile(ctx, tenantID, e)
 }
 
 // registerSchema auto-registers the event name and its property shapes, updating the
@@ -129,6 +133,36 @@ func (p *Pipeline) resolveIdentity(ctx context.Context, tenantID uuid.UUID, e ev
 		UserID:      e.UserID,
 	}); err != nil {
 		return fmt.Errorf("upsert identity edge: %w", err)
+	}
+	return nil
+}
+
+// updateProfile maintains the unified profile for identified events: identify calls
+// merge their traits into the profile; any other event with a user_id advances
+// last_seen and the event count.
+func (p *Pipeline) updateProfile(ctx context.Context, tenantID uuid.UUID, e event.Envelope) error {
+	if e.UserID == "" {
+		return nil
+	}
+	if e.Type == event.TypeIdentify && len(e.Properties) > 0 {
+		traits, err := json.Marshal(e.Properties)
+		if err != nil {
+			return permanent(fmt.Errorf("marshal traits: %w", err))
+		}
+		if _, err := p.q.UpsertProfileTraits(ctx, dbgen.UpsertProfileTraitsParams{
+			TenantID: tenantID,
+			UserID:   e.UserID,
+			Traits:   traits,
+		}); err != nil {
+			return fmt.Errorf("upsert profile traits: %w", err)
+		}
+		return nil
+	}
+	if _, err := p.q.TouchProfile(ctx, dbgen.TouchProfileParams{
+		TenantID: tenantID,
+		UserID:   e.UserID,
+	}); err != nil {
+		return fmt.Errorf("touch profile: %w", err)
 	}
 	return nil
 }
