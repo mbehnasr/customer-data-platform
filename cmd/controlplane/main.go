@@ -23,6 +23,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1/campaignv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/analytics"
+	"github.com/mbehnasr/customer-data-platform/internal/auth"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
 	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/live"
@@ -120,21 +121,37 @@ func run() error {
 		slog.Warn("CLICKHOUSE_DSN not set; segment evaluation + computed traits disabled")
 	}
 
+	// Operator auth guards every admin surface (RPCs + live SSE); /auth/*,
+	// /healthz, and /metrics stay open. Ingestion API keys are unaffected.
+	authSvc := auth.New(pool)
+	created, err := authSvc.Bootstrap(ctx, os.Getenv("ADMIN_EMAIL"), os.Getenv("ADMIN_PASSWORD"))
+	if err != nil {
+		return fmt.Errorf("bootstrap operator: %w", err)
+	}
+	if created {
+		slog.Info("bootstrap operator created", "email", os.Getenv("ADMIN_EMAIL"))
+	}
+
 	mux := http.NewServeMux()
+	mux.Handle("/auth/login", authSvc.LoginHandler())
+	mux.Handle("/auth/logout", authSvc.LogoutHandler())
+	mux.Handle("/auth/me", authSvc.MeHandler())
+
+	guard := authSvc.Middleware
 	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool))
-	mux.Handle(path, handler)
+	mux.Handle(path, guard(handler))
 	segPath, segHandler := segmentv1connect.NewSegmentServiceHandler(
 		controlplane.NewSegmentHandler(pool, evaluator),
 	)
-	mux.Handle(segPath, segHandler)
+	mux.Handle(segPath, guard(segHandler))
 	campPath, campHandler := campaignv1connect.NewCampaignServiceHandler(
 		controlplane.NewCampaignHandler(pool),
 	)
-	mux.Handle(campPath, campHandler)
+	mux.Handle(campPath, guard(campHandler))
 	anPath, anHandler := analyticsv1connect.NewAnalyticsServiceHandler(
 		controlplane.NewAnalyticsHandler(analyticsSvc),
 	)
-	mux.Handle(anPath, anHandler)
+	mux.Handle(anPath, guard(anHandler))
 
 	// Live event inspector: tap events.raw and stream per-tenant SSE to the console.
 	if brokers := os.Getenv("REDPANDA_BROKERS"); brokers != "" {
@@ -146,7 +163,7 @@ func run() error {
 				slog.Error("live tap exited", "err", err)
 			}
 		}()
-		mux.Handle("/live/events", live.Handler(broker))
+		mux.Handle("/live/events", guard(live.Handler(broker)))
 	} else {
 		slog.Warn("REDPANDA_BROKERS not set; live event inspector disabled")
 	}

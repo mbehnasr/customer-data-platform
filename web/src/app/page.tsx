@@ -35,6 +35,7 @@ import {
   useSources,
   useTenants,
 } from "@/lib/api";
+import { useLogin, useLogout, useMe } from "@/lib/auth";
 
 const TABS = [
   "Sources & keys",
@@ -48,7 +49,71 @@ const TABS = [
 type Tab = (typeof TABS)[number];
 
 export default function Home() {
+  const me = useMe();
+
+  if (me.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-sm text-stone-400">Loading…</p>
+      </div>
+    );
+  }
+  if (!me.data) {
+    return <LoginScreen />;
+  }
+  return <Console email={me.data.email} />;
+}
+
+function LoginScreen() {
+  const login = useLogin();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  return (
+    <div className="flex min-h-screen items-center justify-center px-6">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex items-center justify-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c96442] text-base font-bold text-white">
+            C
+          </span>
+          <span className="text-lg font-semibold tracking-tight">CDP Console</span>
+        </div>
+        <Card title="Sign in">
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              login.mutate({ email: email.trim(), password });
+            }}
+          >
+            <Input
+              type="email"
+              placeholder="Email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <Input
+              type="password"
+              placeholder="Password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Button type="submit" className="w-full" disabled={login.isPending || !email.trim() || !password}>
+              {login.isPending ? "Signing in…" : "Sign in"}
+            </Button>
+            {login.error && <p className="text-xs text-red-600">{String(login.error.message)}</p>}
+          </form>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Console({ email }: { email: string }) {
   const tenants = useTenants();
+  const logout = useLogout();
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("Sources & keys");
   const selectedTenant = tenants.data?.tenants.find((t) => t.id === selected) ?? null;
@@ -63,7 +128,15 @@ export default function Home() {
             </span>
             <span className="font-semibold tracking-tight">CDP Console</span>
           </div>
-          <span className="text-xs text-stone-500">Customer Data Platform</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-stone-500">{email}</span>
+            <button
+              onClick={() => logout.mutate()}
+              className="text-xs text-stone-400 underline-offset-2 hover:text-[#b5563a] hover:underline"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
 

@@ -13,6 +13,10 @@ config:
   REDIS_URL: "redis://redis:6379/0"
   REDPANDA_BROKERS: "redpanda:9092"
   CLICKHOUSE_DSN: "clickhouse://cdp:cdp@clickhouse:9000/cdp"
+  # Bootstrap operator, created only when the operators table is empty.
+  # Local dev credentials — override for any real deployment.
+  ADMIN_EMAIL: "admin@cdp.local"
+  ADMIN_PASSWORD: "admin"
 
 resources:
   requests:

@@ -87,9 +87,13 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
 ## M5 — Hardening (next up)
 
-- ⬜ **Console auth** — the ops console and Admin/Segment/Campaign/Analytics APIs
-  are currently unauthenticated; add operator login (sessions or OIDC) and
-  per-tenant authorization.
+- ✅ **Console auth** — operator accounts (bcrypt) with server-side sessions
+  (hashed opaque tokens, HttpOnly cookie, 7d TTL). All admin surfaces — Admin/
+  Segment/Campaign/Analytics RPCs and the live SSE tap — require a session;
+  /auth/login|logout|me are open, ingestion API keys unchanged. Bootstrap
+  operator from ADMIN_EMAIL/ADMIN_PASSWORD on first boot; console gains a login
+  screen + signed-in chip. (OIDC/SSO and per-tenant operator roles are later
+  follow-ups.)
 - ⬜ **MinIO raw archive** — gateway writes the raw event stream to S3-compatible
   storage for replay/backfill (deferred from M1.3).
 - ⬜ **CI e2e against k3d** — GitHub Actions job that boots k3d + deps, deploys

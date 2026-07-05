@@ -26,7 +26,7 @@ func TestEvaluateTraitConditions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pool: %v", err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close) // after row cleanups (LIFO), unlike a defer
 	q := dbgen.New(pool)
 
 	tenant, err := q.CreateTenant(ctx, dbgen.CreateTenantParams{
