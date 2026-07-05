@@ -14,6 +14,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/mbehnasr/customer-data-platform/internal/auth"
 )
 
 // Broker fans event payloads out to per-tenant subscribers. Slow subscribers
@@ -97,12 +99,18 @@ func RunTap(ctx context.Context, brokers []string, topic string, b *Broker) erro
 	}
 }
 
-// Handler serves the SSE stream: GET /live/events?tenant_id=<uuid>.
+// Handler serves the SSE stream: GET /live/events?tenant_id=<uuid>. Tenant
+// users may only subscribe to their own tenant's stream.
 func Handler(b *Broker) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID := r.URL.Query().Get("tenant_id")
 		if _, err := uuid.Parse(tenantID); err != nil {
 			http.Error(w, "invalid tenant_id", http.StatusBadRequest)
+			return
+		}
+		if p, ok := auth.PrincipalFromContext(r.Context()); ok &&
+			p.Kind == auth.KindTenantUser && p.TenantID.String() != tenantID {
+			http.Error(w, "forbidden for this workspace", http.StatusForbidden)
 			return
 		}
 		flusher, ok := w.(http.Flusher)

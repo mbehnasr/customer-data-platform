@@ -76,6 +76,23 @@ func (s *Service) CreateOperator(ctx context.Context, email, password string) (d
 	return op, nil
 }
 
+// newToken mints an opaque session token and its storage hash.
+func newToken() (token string, hash []byte, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", nil, fmt.Errorf("token entropy: %w", err)
+	}
+	token = base64.RawURLEncoding.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(token))
+	return token, sum[:], nil
+}
+
+// tokenHash hashes a presented token for lookup.
+func tokenHash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
 // Login verifies the credentials and issues a session token.
 func (s *Service) Login(ctx context.Context, email, password string) (string, dbgen.Operator, error) {
 	op, err := s.q.GetOperatorByEmail(ctx, email)
@@ -90,14 +107,12 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, db
 		return "", dbgen.Operator{}, ErrUnauthenticated
 	}
 
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", dbgen.Operator{}, fmt.Errorf("token entropy: %w", err)
+	token, hash, err := newToken()
+	if err != nil {
+		return "", dbgen.Operator{}, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	hash := sha256.Sum256([]byte(token))
 	if err := s.q.CreateSession(ctx, dbgen.CreateSessionParams{
-		TokenHash:  hash[:],
+		TokenHash:  hash,
 		OperatorID: op.ID,
 		ExpiresAt:  pgtype.Timestamptz{Time: time.Now().Add(SessionTTL), Valid: true},
 	}); err != nil {

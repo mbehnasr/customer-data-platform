@@ -18,6 +18,7 @@ import (
 	adminv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/apikey"
+	"github.com/mbehnasr/customer-data-platform/internal/auth"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 )
 
@@ -126,6 +127,12 @@ func (h *AdminHandler) CreateApiKey(
 	src, err := h.q.GetSource(ctx, sourceID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("source not found: %w", err))
+	}
+	// CreateApiKeyRequest carries no tenant_id, so the tenant-scope interceptor
+	// exempts it; enforce here against the resolved source's tenant instead.
+	if p, ok := auth.PrincipalFromContext(ctx); ok && p.Kind == auth.KindTenantUser && src.TenantID != p.TenantID {
+		return nil, connect.NewError(connect.CodePermissionDenied,
+			errors.New("this workspace cannot mint keys for the requested source"))
 	}
 	gen, err := apikey.Generate()
 	if err != nil {

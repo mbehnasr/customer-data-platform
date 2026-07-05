@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	migrations "github.com/mbehnasr/customer-data-platform/db/migrations"
@@ -121,8 +122,10 @@ func run() error {
 		slog.Warn("CLICKHOUSE_DSN not set; segment evaluation + computed traits disabled")
 	}
 
-	// Operator auth guards every admin surface (RPCs + live SSE); /auth/*,
-	// /healthz, and /metrics stay open. Ingestion API keys are unaffected.
+	// Auth guards every admin surface (RPCs + live SSE); /auth/*, /healthz, and
+	// /metrics stay open. Two principals share the surfaces: operators see all
+	// tenants; tenant users (self-serve workspaces) are pinned to their own
+	// tenant by the tenant-scope interceptor. Ingestion API keys are unaffected.
 	authSvc := auth.New(pool)
 	created, err := authSvc.Bootstrap(ctx, os.Getenv("ADMIN_EMAIL"), os.Getenv("ADMIN_PASSWORD"))
 	if err != nil {
@@ -131,25 +134,31 @@ func run() error {
 	if created {
 		slog.Info("bootstrap operator created", "email", os.Getenv("ADMIN_EMAIL"))
 	}
+	tenantSvc := auth.NewTenantService(pool)
+	authGuard := auth.NewGuard(authSvc, tenantSvc)
 
 	mux := http.NewServeMux()
 	mux.Handle("/auth/login", authSvc.LoginHandler())
 	mux.Handle("/auth/logout", authSvc.LogoutHandler())
-	mux.Handle("/auth/me", authSvc.MeHandler())
+	mux.Handle("/auth/signup", authGuard.SignupHandler())
+	mux.Handle("/auth/tenant/login", authGuard.TenantLoginHandler())
+	mux.Handle("/auth/tenant/logout", authGuard.TenantLogoutHandler())
+	mux.Handle("/auth/me", authGuard.MeHandler())
 
-	guard := authSvc.Middleware
-	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool))
+	guard := authGuard.Middleware
+	scope := connect.WithInterceptors(controlplane.TenantScopeInterceptor())
+	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool), scope)
 	mux.Handle(path, guard(handler))
 	segPath, segHandler := segmentv1connect.NewSegmentServiceHandler(
-		controlplane.NewSegmentHandler(pool, evaluator),
+		controlplane.NewSegmentHandler(pool, evaluator), scope,
 	)
 	mux.Handle(segPath, guard(segHandler))
 	campPath, campHandler := campaignv1connect.NewCampaignServiceHandler(
-		controlplane.NewCampaignHandler(pool),
+		controlplane.NewCampaignHandler(pool), scope,
 	)
 	mux.Handle(campPath, guard(campHandler))
 	anPath, anHandler := analyticsv1connect.NewAnalyticsServiceHandler(
-		controlplane.NewAnalyticsHandler(analyticsSvc),
+		controlplane.NewAnalyticsHandler(analyticsSvc), scope,
 	)
 	mux.Handle(anPath, guard(anHandler))
 
