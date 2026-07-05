@@ -7,10 +7,12 @@ import { adminClient, analyticsClient, campaignClient, segmentClient } from "./c
 
 export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
-export function useTenants() {
+export function useTenants(enabled = true) {
   return useQuery({
     queryKey: ["tenants"],
     queryFn: () => adminClient.listTenants({}),
+    // Tenant users cannot list workspaces (operator-only RPC); skip the call.
+    enabled,
   });
 }
 

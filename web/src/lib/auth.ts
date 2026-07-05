@@ -1,6 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-export type Me = { email: string; role: string };
+export type Me = {
+  kind: "operator" | "tenant_user";
+  email: string;
+  role: string;
+  tenantId?: string;
+  tenantName?: string;
+  tenantSlug?: string;
+};
+
+export type SignupResult = {
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  email: string;
+  sourceId: string;
+  apiKey: string; // shown exactly once
+};
 
 async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -8,6 +24,13 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new Error(body.error ?? `${res.status}`);
   return body;
 }
+
+const postJSON = <T,>(url: string, v: unknown) =>
+  fetchJSON<T>(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(v),
+  });
 
 // null = not logged in (the query succeeds so it doesn't retry-loop on 401).
 export function useMe() {
@@ -23,23 +46,29 @@ export function useMe() {
   });
 }
 
-export function useLogin() {
+export function useLogin(kind: "operator" | "tenant_user") {
   const qc = useQueryClient();
+  const url = kind === "operator" ? "/auth/login" : "/auth/tenant/login";
   return useMutation({
-    mutationFn: (v: { email: string; password: string }) =>
-      fetchJSON<Me>("/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(v),
-      }),
+    mutationFn: (v: { email: string; password: string }) => postJSON<Me>(url, v),
     onSuccess: () => qc.invalidateQueries(), // refetch everything with the session
   });
 }
 
-export function useLogout() {
+export function useSignup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => fetchJSON<{ status: string }>("/auth/logout", { method: "POST" }),
+    mutationFn: (v: { company: string; email: string; password: string }) =>
+      postJSON<SignupResult>("/auth/signup", v),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useLogout(kind: "operator" | "tenant_user") {
+  const qc = useQueryClient();
+  const url = kind === "operator" ? "/auth/logout" : "/auth/tenant/logout";
+  return useMutation({
+    mutationFn: () => fetchJSON<{ status: string }>(url, { method: "POST" }),
     onSuccess: () => qc.invalidateQueries(),
   });
 }

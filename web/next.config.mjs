@@ -25,8 +25,8 @@ const nextConfig = {
         destination: `${controlplane}/live/events`,
       },
       {
-        source: "/auth/:action",
-        destination: `${controlplane}/auth/:action`,
+        source: "/auth/:path*",
+        destination: `${controlplane}/auth/:path*`,
       },
     ];
   },

@@ -35,7 +35,7 @@ import {
   useSources,
   useTenants,
 } from "@/lib/api";
-import { useLogin, useLogout, useMe } from "@/lib/auth";
+import { type Me, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
 
 const TABS = [
   "Sources & keys",
@@ -61,13 +61,26 @@ export default function Home() {
   if (!me.data) {
     return <LoginScreen />;
   }
-  return <Console email={me.data.email} />;
+  return <Console me={me.data} />;
 }
 
+type LoginMode = "workspace" | "signup" | "operator";
+
 function LoginScreen() {
-  const login = useLogin();
+  const [mode, setMode] = useState<LoginMode>("workspace");
+  const login = useLogin(mode === "operator" ? "operator" : "tenant_user");
+  const signup = useSignup();
+  const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  const titles: Record<LoginMode, string> = {
+    workspace: "Sign in to your workspace",
+    signup: "Create your workspace",
+    operator: "Operator sign in",
+  };
+  const err = mode === "signup" ? signup.error : login.error;
+  const pending = mode === "signup" ? signup.isPending : login.isPending;
 
   return (
     <div className="flex min-h-screen items-center justify-center px-6">
@@ -78,14 +91,25 @@ function LoginScreen() {
           </span>
           <span className="text-lg font-semibold tracking-tight">CDP Console</span>
         </div>
-        <Card title="Sign in">
+        <Card title={titles[mode]}>
           <form
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
-              login.mutate({ email: email.trim(), password });
+              if (mode === "signup") {
+                signup.mutate({ company: company.trim(), email: email.trim(), password });
+              } else {
+                login.mutate({ email: email.trim(), password });
+              }
             }}
           >
+            {mode === "signup" && (
+              <Input
+                placeholder="Company / workspace name"
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+              />
+            )}
             <Input
               type="email"
               placeholder="Email"
@@ -95,28 +119,57 @@ function LoginScreen() {
             />
             <Input
               type="password"
-              placeholder="Password"
-              autoComplete="current-password"
+              placeholder={mode === "signup" ? "Password (min 8 characters)" : "Password"}
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <Button type="submit" className="w-full" disabled={login.isPending || !email.trim() || !password}>
-              {login.isPending ? "Signing in…" : "Sign in"}
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={
+                pending ||
+                !email.trim() ||
+                !password ||
+                (mode === "signup" && (!company.trim() || password.length < 8))
+              }
+            >
+              {pending ? "Working…" : mode === "signup" ? "Create workspace" : "Sign in"}
             </Button>
-            {login.error && <p className="text-xs text-red-600">{String(login.error.message)}</p>}
+            {err && <p className="text-xs text-red-600">{String(err.message)}</p>}
           </form>
+          <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-xs">
+            {mode === "workspace" ? (
+              <button onClick={() => setMode("signup")} className="text-[#b5563a] hover:underline">
+                Create a workspace
+              </button>
+            ) : (
+              <button onClick={() => setMode("workspace")} className="text-[#b5563a] hover:underline">
+                Sign in to a workspace
+              </button>
+            )}
+            <button
+              onClick={() => setMode(mode === "operator" ? "workspace" : "operator")}
+              className="text-stone-400 hover:text-stone-600"
+            >
+              {mode === "operator" ? "Workspace login" : "Operator login"}
+            </button>
+          </div>
         </Card>
       </div>
     </div>
   );
 }
 
-function Console({ email }: { email: string }) {
-  const tenants = useTenants();
-  const logout = useLogout();
+function Console({ me }: { me: Me }) {
+  const isTenantUser = me.kind === "tenant_user";
+  const tenants = useTenants(!isTenantUser);
+  const logout = useLogout(me.kind);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("Sources & keys");
-  const selectedTenant = tenants.data?.tenants.find((t) => t.id === selected) ?? null;
+  const selectedTenant: Tenant | null = isTenantUser
+    ? ({ id: me.tenantId ?? "", name: me.tenantName ?? "Workspace", slug: me.tenantSlug ?? "" } as Tenant)
+    : (tenants.data?.tenants.find((t) => t.id === selected) ?? null);
 
   return (
     <>
@@ -129,7 +182,10 @@ function Console({ email }: { email: string }) {
             <span className="font-semibold tracking-tight">CDP Console</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-stone-500">{email}</span>
+            {isTenantUser && (
+              <Badge className="bg-[#f3e6df] text-[#b5563a]">{me.tenantName}</Badge>
+            )}
+            <span className="text-xs text-stone-500">{me.email}</span>
             <button
               onClick={() => logout.mutate()}
               className="text-xs text-stone-400 underline-offset-2 hover:text-[#b5563a] hover:underline"
@@ -140,13 +196,19 @@ function Console({ email }: { email: string }) {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-8 md:grid-cols-[260px_1fr]">
-        <WorkspaceSidebar
-          tenants={tenants.data?.tenants ?? []}
-          loading={tenants.isLoading}
-          selected={selected}
-          onSelect={setSelected}
-        />
+      <main
+        className={`mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-8 ${
+          isTenantUser ? "" : "md:grid-cols-[260px_1fr]"
+        }`}
+      >
+        {!isTenantUser && (
+          <WorkspaceSidebar
+            tenants={tenants.data?.tenants ?? []}
+            loading={tenants.isLoading}
+            selected={selected}
+            onSelect={setSelected}
+          />
+        )}
         <div className="space-y-6">
           {selectedTenant ? (
             <>
