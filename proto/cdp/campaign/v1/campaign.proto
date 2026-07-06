@@ -31,6 +31,7 @@ enum Channel {
   CHANNEL_EMAIL = 2;
   CHANNEL_SMS = 3;
   CHANNEL_PUSH = 4;
+  CHANNEL_TELEGRAM = 5;
 }
 
 enum CampaignStatus {

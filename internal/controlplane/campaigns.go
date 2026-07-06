@@ -28,16 +28,18 @@ var (
 		"exit":  campaignv1.Trigger_TRIGGER_ON_EXIT,
 	}
 	channelToText = map[campaignv1.Channel]string{
-		campaignv1.Channel_CHANNEL_WEBHOOK: "webhook",
-		campaignv1.Channel_CHANNEL_EMAIL:   "email",
-		campaignv1.Channel_CHANNEL_SMS:     "sms",
-		campaignv1.Channel_CHANNEL_PUSH:    "push",
+		campaignv1.Channel_CHANNEL_WEBHOOK:  "webhook",
+		campaignv1.Channel_CHANNEL_EMAIL:    "email",
+		campaignv1.Channel_CHANNEL_SMS:      "sms",
+		campaignv1.Channel_CHANNEL_PUSH:     "push",
+		campaignv1.Channel_CHANNEL_TELEGRAM: "telegram",
 	}
 	textToChannel = map[string]campaignv1.Channel{
-		"webhook": campaignv1.Channel_CHANNEL_WEBHOOK,
-		"email":   campaignv1.Channel_CHANNEL_EMAIL,
-		"sms":     campaignv1.Channel_CHANNEL_SMS,
-		"push":    campaignv1.Channel_CHANNEL_PUSH,
+		"webhook":  campaignv1.Channel_CHANNEL_WEBHOOK,
+		"email":    campaignv1.Channel_CHANNEL_EMAIL,
+		"sms":      campaignv1.Channel_CHANNEL_SMS,
+		"push":     campaignv1.Channel_CHANNEL_PUSH,
+		"telegram": campaignv1.Channel_CHANNEL_TELEGRAM,
 	}
 	statusToText = map[campaignv1.CampaignStatus]string{
 		campaignv1.CampaignStatus_CAMPAIGN_STATUS_ACTIVE: "active",

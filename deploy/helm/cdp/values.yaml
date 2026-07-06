@@ -17,6 +17,10 @@ config:
   # Local dev credentials — override for any real deployment.
   ADMIN_EMAIL: "admin@cdp.local"
   ADMIN_PASSWORD: "admin"
+  # Master key sealing tenant channel-provider credentials (32 bytes, base64).
+  # Local dev key — generate your own for any real deployment:
+  #   openssl rand -base64 32   (and move it into a k8s Secret)
+  SECRETS_KEY: "TG9jYWxEZXZPbmx5S2V5TG9jYWxEZXZPbmx5S2V5MDE="
 
 resources:
   requests:

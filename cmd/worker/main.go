@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mbehnasr/customer-data-platform/internal/event"
+	"github.com/mbehnasr/customer-data-platform/internal/secrets"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
@@ -75,7 +76,19 @@ func run() error {
 	}
 	defer pool.Close()
 
-	engine := worker.NewEngine(dbgen.New(pool))
+	// SECRETS_KEY unlocks tenant provider configs; without it, messaging
+	// channels log-deliver.
+	var box *secrets.Box
+	if key := os.Getenv("SECRETS_KEY"); key != "" {
+		box, err = secrets.New(key)
+		if err != nil {
+			return fmt.Errorf("secrets: %w", err)
+		}
+	} else {
+		slog.Warn("SECRETS_KEY not set; channel providers disabled, using log delivery")
+	}
+
+	engine := worker.NewEngine(dbgen.New(pool), box)
 
 	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
 	topic := envOr("TRANSITIONS_TOPIC", event.TopicSegmentTransitions)

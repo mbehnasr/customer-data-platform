@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package cdp.channel.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ChannelService manages per-tenant messaging providers. Provider credentials
+// are write-only: config_json is accepted on create, sealed at rest, and never
+// returned by any RPC.
+service ChannelService {
+  rpc CreateProvider(CreateProviderRequest) returns (CreateProviderResponse);
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+  rpc DeleteProvider(DeleteProviderRequest) returns (DeleteProviderResponse);
+  // TestProvider sends a test message through the stored configuration.
+  rpc TestProvider(TestProviderRequest) returns (TestProviderResponse);
+}
+
+// Provider is the credential-free view of a configured provider.
+message Provider {
+  string id = 1;
+  string tenant_id = 2;
+  string channel = 3; // email | sms | telegram | webhook
+  string kind = 4;    // smtp | sendgrid | twilio | kavenegar | telegram_bot | generic_webhook
+  string name = 5;
+  bool is_default = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message CreateProviderRequest {
+  string tenant_id = 1;
+  string channel = 2;
+  string kind = 3;
+  string name = 4;
+  // Plaintext credentials JSON, e.g. {"host":"smtp.x","port":587,"username":...,
+  // "password":...,"from":...}; sealed server-side, never returned.
+  string config_json = 5;
+  bool is_default = 6;
+}
+message CreateProviderResponse {
+  Provider provider = 1;
+}
+
+message ListProvidersRequest {
+  string tenant_id = 1;
+}
+message ListProvidersResponse {
+  repeated Provider providers = 1;
+}
+
+message DeleteProviderRequest {
+  string tenant_id = 1;
+  string provider_id = 2;
+}
+message DeleteProviderResponse {}
+
+message TestProviderRequest {
+  string tenant_id = 1;
+  string provider_id = 2;
+  string to = 3; // recipient: email address / phone / chat id / ignored for webhook
+}
+message TestProviderResponse {
+  bool ok = 1;
+  string detail = 2; // error text when ok=false
+}

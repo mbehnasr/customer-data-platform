@@ -22,12 +22,14 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/analytics/v1/analyticsv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1/campaignv1connect"
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/channel/v1/channelv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/analytics"
 	"github.com/mbehnasr/customer-data-platform/internal/auth"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
 	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/live"
+	"github.com/mbehnasr/customer-data-platform/internal/secrets"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
@@ -161,6 +163,21 @@ func run() error {
 		controlplane.NewAnalyticsHandler(analyticsSvc), scope,
 	)
 	mux.Handle(anPath, guard(anHandler))
+
+	// Channel providers: tenant messaging credentials sealed with SECRETS_KEY.
+	var box *secrets.Box
+	if key := os.Getenv("SECRETS_KEY"); key != "" {
+		box, err = secrets.New(key)
+		if err != nil {
+			return fmt.Errorf("secrets: %w", err)
+		}
+	} else {
+		slog.Warn("SECRETS_KEY not set; channel provider management disabled")
+	}
+	chPath, chHandler := channelv1connect.NewChannelServiceHandler(
+		controlplane.NewChannelHandler(pool, box), scope,
+	)
+	mux.Handle(chPath, guard(chHandler))
 
 	// Live event inspector: tap events.raw and stream per-tenant SSE to the console.
 	if brokers := os.Getenv("REDPANDA_BROKERS"); brokers != "" {
