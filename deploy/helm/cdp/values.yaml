@@ -17,6 +17,11 @@ config:
   # Local dev credentials — override for any real deployment.
   ADMIN_EMAIL: "admin@cdp.local"
   ADMIN_PASSWORD: "admin"
+  # Raw event archive (S3-compatible). Unset MINIO_ENDPOINT to disable.
+  MINIO_ENDPOINT: "minio:9000"
+  MINIO_ACCESS_KEY: "minioadmin"
+  MINIO_SECRET_KEY: "minioadmin"
+  MINIO_BUCKET: "cdp-raw"
   # Master key sealing tenant channel-provider credentials (32 bytes, base64).
   # Local dev key — generate your own for any real deployment:
   #   openssl rand -base64 32   (and move it into a k8s Secret)

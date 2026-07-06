@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mbehnasr/customer-data-platform/internal/archive"
 	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/processor"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
@@ -113,6 +114,31 @@ func run() error {
 
 	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// Raw archive: a second consumer group persists events.raw to object storage
+	// for replay/backfill. Optional — enabled when MINIO_ENDPOINT is set.
+	if endpoint := os.Getenv("MINIO_ENDPOINT"); endpoint != "" {
+		archiver, aerr := archive.New(ctx, archive.Config{
+			Endpoint:  endpoint,
+			AccessKey: envOr("MINIO_ACCESS_KEY", "minioadmin"),
+			SecretKey: envOr("MINIO_SECRET_KEY", "minioadmin"),
+			Bucket:    envOr("MINIO_BUCKET", "cdp-raw"),
+			UseSSL:    os.Getenv("MINIO_USE_SSL") == "true",
+		}, brokers, topic, envOr("ARCHIVE_GROUP", "cdp-archiver"))
+		if aerr != nil {
+			return fmt.Errorf("archiver: %w", aerr)
+		}
+		defer archiver.Close()
+		go func() {
+			slog.Info("raw archiver started", "bucket", envOr("MINIO_BUCKET", "cdp-raw"))
+			if err := archiver.Run(stopCtx); err != nil {
+				slog.Error("archiver exited", "err", err)
+			}
+		}()
+	} else {
+		slog.Warn("MINIO_ENDPOINT not set; raw event archive disabled")
+	}
+
 	slog.Info("processor started", "version", version.Version, "topic", topic, "dlq", dlqTopic, "group", group)
 	return consumer.Run(stopCtx)
 }
