@@ -35,6 +35,7 @@ import {
   useSources,
   useTenants,
 } from "@/lib/api";
+import { OnboardingWizard } from "@/components/panels/OnboardingWizard";
 import { SettingsPanel } from "@/components/panels/SettingsPanel";
 import { type Me, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
 
@@ -52,6 +53,8 @@ type Tab = (typeof TABS)[number];
 
 export default function Home() {
   const me = useMe();
+  // One-time API key from a just-completed signup, handed to the onboarding wizard.
+  const [signupKey, setSignupKey] = useState<string | null>(null);
 
   if (me.isLoading) {
     return (
@@ -61,14 +64,14 @@ export default function Home() {
     );
   }
   if (!me.data) {
-    return <LoginScreen />;
+    return <LoginScreen onSignup={setSignupKey} />;
   }
-  return <Console me={me.data} />;
+  return <Console me={me.data} signupKey={signupKey} />;
 }
 
 type LoginMode = "workspace" | "signup" | "operator";
 
-function LoginScreen() {
+function LoginScreen({ onSignup }: { onSignup: (apiKey: string | null) => void }) {
   const [mode, setMode] = useState<LoginMode>("workspace");
   const login = useLogin(mode === "operator" ? "operator" : "tenant_user");
   const signup = useSignup();
@@ -99,7 +102,10 @@ function LoginScreen() {
             onSubmit={(e) => {
               e.preventDefault();
               if (mode === "signup") {
-                signup.mutate({ company: company.trim(), email: email.trim(), password });
+                signup.mutate(
+                  { company: company.trim(), email: email.trim(), password },
+                  { onSuccess: (r) => onSignup(r.apiKey ?? null) },
+                );
               } else {
                 login.mutate({ email: email.trim(), password });
               }
@@ -163,12 +169,20 @@ function LoginScreen() {
   );
 }
 
-function Console({ me }: { me: Me }) {
+function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
   const isTenantUser = me.kind === "tenant_user";
   const tenants = useTenants(!isTenantUser);
   const logout = useLogout(me.kind);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("Sources & keys");
+  // Onboarding: shown right after signup (carrying the one-time key), or for
+  // tenant users whose catalog is still empty.
+  const schemas = useEventSchemas(isTenantUser ? me.tenantId : undefined);
+  const [onboardingDone, setOnboardingDone] = useState(false);
+  const showOnboarding =
+    isTenantUser &&
+    !onboardingDone &&
+    (signupKey !== null || (schemas.data !== undefined && schemas.data.schemas.length === 0));
   const selectedTenant: Tenant | null = isTenantUser
     ? ({ id: me.tenantId ?? "", name: me.tenantName ?? "Workspace", slug: me.tenantSlug ?? "" } as Tenant)
     : (tenants.data?.tenants.find((t) => t.id === selected) ?? null);
@@ -212,6 +226,13 @@ function Console({ me }: { me: Me }) {
           />
         )}
         <div className="space-y-6">
+          {showOnboarding && selectedTenant && (
+            <OnboardingWizard
+              tenantId={selectedTenant.id}
+              initialKey={signupKey}
+              onDone={() => setOnboardingDone(true)}
+            />
+          )}
           {selectedTenant ? (
             <>
               <div className="flex gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-sm">

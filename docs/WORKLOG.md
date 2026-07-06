@@ -384,3 +384,10 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-06T13:23:30Z — `internal/worker/worker.go`
 - 2026-07-06T13:23:32Z — `internal/worker/worker.go`
 - 2026-07-06T13:24:10Z — `internal/worker/worker.go`
+- 2026-07-06T13:30:31Z — `web/src/components/panels/OnboardingWizard.tsx`
+- 2026-07-06T13:30:52Z — `web/src/app/page.tsx`
+- 2026-07-06T13:30:54Z — `web/src/app/page.tsx`
+- 2026-07-06T13:30:56Z — `web/src/app/page.tsx`
+- 2026-07-06T13:31:14Z — `web/src/app/page.tsx`
+- 2026-07-06T13:31:16Z — `web/src/app/page.tsx`
+- 2026-07-06T13:31:18Z — `web/src/app/page.tsx`
