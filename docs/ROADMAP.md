@@ -85,6 +85,23 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   cohort grid shaded by retained fraction.
 - ⬜ Dashboards (saved reports), cohort exports, top-event trends.
 
+## M6 — Self-serve tenants + channels
+
+- ✅ Tenant users & signup — `tenant_users`/`tenant_sessions` (owner/admin/analyst),
+  `/auth/signup` provisions tenant + owner + source + API key in one tx and logs
+  the owner in. Workspace isolation enforced server-side: a Connect interceptor
+  pins tenant users to their own tenant on every RPC (operator-only RPCs denied),
+  CreateApiKey re-checks the resolved source's tenant, live SSE rejects
+  cross-tenant subscriptions. Console: workspace/signup/operator login modes,
+  single-workspace tenant view.
+- ✅ Channel providers — per-tenant SMTP/SendGrid/Twilio/Kavenegar/Telegram/webhook
+  configs sealed with AES-256-GCM (`SECRETS_KEY`); worker resolves the default
+  provider per channel and picks recipients from profile traits; write-only
+  credentials via `cdp.channel.v1.ChannelService` with test-send; console
+  Settings tab. Verified: campaign email delivered into mailhog with rendered
+  subject/body.
+- ✅ Onboarding wizard — key → snippet → first event confirmed live over SSE.
+
 ## M5 — Hardening (next up)
 
 - ✅ **Console auth** — operator accounts (bcrypt) with server-side sessions

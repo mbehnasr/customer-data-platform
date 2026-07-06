@@ -391,3 +391,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-06T13:31:14Z — `web/src/app/page.tsx`
 - 2026-07-06T13:31:16Z — `web/src/app/page.tsx`
 - 2026-07-06T13:31:18Z — `web/src/app/page.tsx`
+- 2026-07-06T13:35:48Z — `docs/ROADMAP.md`
