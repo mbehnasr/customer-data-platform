@@ -35,6 +35,7 @@ import {
   useSources,
   useTenants,
 } from "@/lib/api";
+import { SettingsPanel } from "@/components/panels/SettingsPanel";
 import { type Me, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
 
 const TABS = [
@@ -45,6 +46,7 @@ const TABS = [
   "Campaigns",
   "Live",
   "Analytics",
+  "Settings",
 ] as const;
 type Tab = (typeof TABS)[number];
 
@@ -239,6 +241,7 @@ function Console({ me }: { me: Me }) {
               {tab === "Campaigns" && <CampaignsPanel tenantId={selectedTenant.id} />}
               {tab === "Live" && <LivePanel tenantId={selectedTenant.id} />}
               {tab === "Analytics" && <AnalyticsPanel tenantId={selectedTenant.id} />}
+              {tab === "Settings" && <SettingsPanel tenantId={selectedTenant.id} />}
             </>
           ) : (
             <Card>

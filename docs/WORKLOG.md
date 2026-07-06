@@ -370,3 +370,17 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-06T13:00:50Z — `cmd/controlplane/main.go`
 - 2026-07-06T13:00:52Z — `deploy/helm/cdp/values.yaml`
 - 2026-07-06T13:05:18Z — `internal/secrets/secrets_test.go`
+- 2026-07-06T13:09:26Z — `web/next.config.mjs`
+- 2026-07-06T13:09:30Z — `web/src/lib/connect.ts`
+- 2026-07-06T13:09:32Z — `web/src/lib/connect.ts`
+- 2026-07-06T13:09:45Z — `web/src/lib/api.ts`
+- 2026-07-06T13:09:49Z — `web/src/lib/api.ts`
+- 2026-07-06T13:10:29Z — `web/src/components/panels/SettingsPanel.tsx`
+- 2026-07-06T13:10:44Z — `web/src/app/page.tsx`
+- 2026-07-06T13:10:47Z — `web/src/app/page.tsx`
+- 2026-07-06T13:10:48Z — `web/src/app/page.tsx`
+- 2026-07-06T13:13:04Z — `deploy/local/k8s/mailhog.yaml`
+- 2026-07-06T13:22:59Z — `internal/worker/worker.go`
+- 2026-07-06T13:23:30Z — `internal/worker/worker.go`
+- 2026-07-06T13:23:32Z — `internal/worker/worker.go`
+- 2026-07-06T13:24:10Z — `internal/worker/worker.go`

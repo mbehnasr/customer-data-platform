@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SegmentDefinitionSchema } from "@/gen/cdp/segment/v1/segment_pb";
 
-import { adminClient, analyticsClient, campaignClient, segmentClient } from "./connect";
+import { adminClient, analyticsClient, campaignClient, channelClient, segmentClient } from "./connect";
 
 export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
@@ -206,6 +206,43 @@ export function useRetention(tenantId: string | undefined) {
     queryKey: ["retention", tenantId],
     queryFn: () => analyticsClient.retention({ tenantId: tenantId! }),
     enabled: Boolean(tenantId),
+  });
+}
+
+export function useProviders(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["providers", tenantId],
+    queryFn: () => channelClient.listProviders({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
+export function useCreateProvider(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      channel: string;
+      kind: string;
+      name: string;
+      configJson: string;
+      isDefault: boolean;
+    }) => channelClient.createProvider({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["providers", tenantId] }),
+  });
+}
+
+export function useDeleteProvider(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (providerId: string) => channelClient.deleteProvider({ tenantId, providerId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["providers", tenantId] }),
+  });
+}
+
+export function useTestProvider(tenantId: string) {
+  return useMutation({
+    mutationFn: (v: { providerId: string; to: string }) =>
+      channelClient.testProvider({ tenantId, ...v }),
   });
 }
 

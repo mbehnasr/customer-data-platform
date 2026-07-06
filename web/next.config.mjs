@@ -25,6 +25,10 @@ const nextConfig = {
         destination: `${controlplane}/live/events`,
       },
       {
+        source: "/cdp.channel.v1.ChannelService/:method",
+        destination: `${controlplane}/cdp.channel.v1.ChannelService/:method`,
+      },
+      {
         source: "/auth/:path*",
         destination: `${controlplane}/auth/:path*`,
       },

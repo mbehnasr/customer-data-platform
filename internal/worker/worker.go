@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"text/template"
 	"time"
 
@@ -90,15 +89,19 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 		status, detail = "skipped", fmt.Sprintf("cooldown: sent within the last %dh", c.CooldownHours)
 	default:
 		traits := e.loadTraits(ctx, c.TenantID, t.UserID)
-		rendered, err := e.render(c, t, traits)
+		subject, body, err := e.render(c, t, traits)
 		if err != nil {
 			status, detail = "failed", "render: "+err.Error()
 			break
 		}
-		if err := e.deliver(ctx, c, t, rendered, traits); err != nil {
+		logLine := body
+		if subject != "" {
+			logLine = subject + " | " + body
+		}
+		if err := e.deliver(ctx, c, t, subject, body, traits); err != nil {
 			status, detail = "failed", err.Error()
 		} else {
-			detail = rendered
+			detail = logLine
 		}
 	}
 
@@ -152,24 +155,21 @@ func (e *Engine) loadTraits(ctx context.Context, tenantID uuid.UUID, userID stri
 }
 
 // render executes the subject and body templates with the user's profile traits.
-func (e *Engine) render(c dbgen.Campaign, t event.Transition, traits map[string]any) (string, error) {
+func (e *Engine) render(
+	c dbgen.Campaign, t event.Transition, traits map[string]any,
+) (subject, body string, err error) {
 	data := templateData{UserID: t.UserID, Segment: t.SegmentName, Traits: traits}
-
-	var out strings.Builder
 	if c.Subject != "" {
-		s, err := execTemplate("subject", c.Subject, data)
+		subject, err = execTemplate("subject", c.Subject, data)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
-		out.WriteString(s)
-		out.WriteString(" | ")
 	}
-	b, err := execTemplate("body", c.Body, data)
+	body, err = execTemplate("body", c.Body, data)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	out.WriteString(b)
-	return out.String(), nil
+	return subject, body, nil
 }
 
 func execTemplate(name, text string, data templateData) (string, error) {
@@ -189,7 +189,7 @@ func execTemplate(name, text string, data templateData) (string, error) {
 // provider); messaging channels without a configured provider log-deliver so
 // dev environments stay observable end-to-end.
 func (e *Engine) deliver(
-	ctx context.Context, c dbgen.Campaign, t event.Transition, rendered string, traits map[string]any,
+	ctx context.Context, c dbgen.Campaign, t event.Transition, subject, body string, traits map[string]any,
 ) error {
 	meta := map[string]any{
 		"campaign": c.Name,
@@ -224,7 +224,7 @@ func (e *Engine) deliver(
 			provider = p
 		}
 		return provider.Send(ctx, channels.Message{
-			To: t.UserID, Subject: c.Subject, Body: rendered, Meta: meta,
+			To: t.UserID, Subject: subject, Body: body, Meta: meta,
 		})
 
 	case "email", "sms", "telegram":
@@ -234,7 +234,7 @@ func (e *Engine) deliver(
 		}
 		if !ok {
 			slog.Info("message delivered (log channel — no provider configured)",
-				"channel", c.Channel, "user", t.UserID, "message", truncate(rendered, 200))
+				"channel", c.Channel, "user", t.UserID, "message", truncate(body, 200))
 			return nil
 		}
 		trait := channels.RecipientTrait(c.Channel)
@@ -242,11 +242,11 @@ func (e *Engine) deliver(
 		if to == "" {
 			return fmt.Errorf("profile has no %q trait to deliver %s to", trait, c.Channel)
 		}
-		return provider.Send(ctx, channels.Message{To: to, Subject: c.Subject, Body: rendered, Meta: meta})
+		return provider.Send(ctx, channels.Message{To: to, Subject: subject, Body: body, Meta: meta})
 
 	case "push":
 		slog.Info("message delivered (log channel)",
-			"channel", c.Channel, "user", t.UserID, "message", truncate(rendered, 200))
+			"channel", c.Channel, "user", t.UserID, "message", truncate(body, 200))
 		return nil
 	default:
 		return fmt.Errorf("unsupported channel %q", c.Channel)
