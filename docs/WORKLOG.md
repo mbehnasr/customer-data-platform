@@ -397,3 +397,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-06T13:40:21Z — `internal/archive/archiver.go`
 - 2026-07-06T13:41:15Z — `cmd/processor/main.go`
 - 2026-07-06T13:43:22Z — `deploy/helm/cdp/values.yaml`
+- 2026-07-06T13:48:44Z — `docs/ROADMAP.md`

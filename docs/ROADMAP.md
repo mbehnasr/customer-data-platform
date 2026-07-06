@@ -111,7 +111,9 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   operator from ADMIN_EMAIL/ADMIN_PASSWORD on first boot; console gains a login
   screen + signed-in chip. (OIDC/SSO and per-tenant operator roles are later
   follow-ups.)
-- ⬜ **MinIO raw archive** — gateway writes the raw event stream to S3-compatible
-  storage for replay/backfill (deferred from M1.3).
+- ✅ **MinIO raw archive** — the processor's archiver consumer persists
+  `events.raw` to S3-compatible storage as per-tenant JSONL objects
+  (`{tenant}/{date}/{hour}/{partition}-{offset}.jsonl`) for replay/backfill;
+  enabled via `MINIO_ENDPOINT`. Verified on k3d through the S3 API.
 - ⬜ **CI e2e against k3d** — GitHub Actions job that boots k3d + deps, deploys
   the Helm chart, and runs the ingest → profile → segment → campaign smoke test.
