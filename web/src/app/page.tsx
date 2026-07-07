@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 
-import { Badge, Button, Card, Input } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Input, SkeletonRows, Spinner, useToast } from "@/components/ui";
 import { type Profile, type Source, type Tenant, TraitAggregation } from "@/gen/cdp/admin/v1/admin_pb";
 import { type Campaign, CampaignStatus, Channel, Trigger } from "@/gen/cdp/campaign/v1/campaign_pb";
 import { type Segment, TraitOp } from "@/gen/cdp/segment/v1/segment_pb";
@@ -348,7 +348,7 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
 
   return (
     <Card title={`Sources · ${tenant.name}`}>
-      {sources.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+      {sources.isLoading && <SkeletonRows rows={2} />}
       <ul className="space-y-2.5">
         {sources.data?.sources.length === 0 && (
           <li className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
@@ -392,6 +392,7 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
 
 function SourceRow({ source }: { source: Source }) {
   const createKey = useCreateApiKey();
+  const toast = useToast();
   const [secret, setSecret] = useState<string | null>(null);
 
   return (
@@ -399,16 +400,22 @@ function SourceRow({ source }: { source: Source }) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="font-medium text-stone-800">{source.name}</span>
-          <Badge className="bg-stone-100 text-stone-600">{source.kind}</Badge>
+          <Badge className="bg-stone-100 text-stone-600 font-mono">{source.kind}</Badge>
         </div>
         <Button
           variant="secondary"
           onClick={() =>
-            createKey.mutate(source.id, { onSuccess: (r) => setSecret(r.apiKey?.secret ?? "") })
+            createKey.mutate(source.id, {
+              onSuccess: (r) => {
+                setSecret(r.apiKey?.secret ?? "");
+                toast.push("API key minted");
+              },
+              onError: (e) => toast.push(String(e), "error"),
+            })
           }
           disabled={createKey.isPending}
         >
-          {createKey.isPending ? "Minting…" : "New API key"}
+          {createKey.isPending ? <Spinner /> : "New API key"}
         </Button>
       </div>
       {secret && (
@@ -416,7 +423,7 @@ function SourceRow({ source }: { source: Source }) {
           <p className="text-xs font-medium text-amber-800">
             Copy this key now — it is shown only once.
           </p>
-          <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 text-xs text-stone-800">
+          <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 font-mono text-xs text-stone-800">
             {secret}
           </code>
         </div>
@@ -442,7 +449,7 @@ function ProfilesPanel({ tenantId }: { tenantId: string }) {
         ) : undefined
       }
     >
-      {profiles.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+      {profiles.isLoading && <SkeletonRows rows={4} />}
       {profiles.data?.profiles.length === 0 && (
         <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
           No profiles yet — they appear when events carry a user id (identify or track).
@@ -648,7 +655,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
       </Card>
 
       <Card title="Retention — daily cohorts (first seen → active again)">
-        {retention.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+        {retention.isLoading && <SkeletonRows rows={3} />}
         {retention.data?.cohorts.length === 0 && (
           <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
             No cohorts yet — retention fills in as identified users return on later days.
@@ -720,11 +727,11 @@ function CampaignsPanel({ tenantId }: { tenantId: string }) {
   return (
     <div className="space-y-6">
       <Card title="Campaigns">
-        {campaigns.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+        {campaigns.isLoading && <SkeletonRows rows={3} />}
         {campaigns.data?.campaigns.length === 0 && (
-          <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          <EmptyState>
             No campaigns yet — create one below; it fires when users enter or exit a segment.
-          </p>
+          </EmptyState>
         )}
         <ul className="space-y-2.5">
           {campaigns.data?.campaigns.map((c) => (
@@ -1185,11 +1192,11 @@ function SegmentsPanel({ tenantId }: { tenantId: string }) {
   return (
     <div className="space-y-6">
       <Card title="Segments">
-        {segments.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+        {segments.isLoading && <SkeletonRows rows={3} />}
         {segments.data?.segments.length === 0 && (
-          <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          <EmptyState>
             No segments yet — define one below; membership recomputes every minute.
-          </p>
+          </EmptyState>
         )}
         <ul className="space-y-2.5">
           {segments.data?.segments.map((s) => (
@@ -1221,6 +1228,7 @@ function SegmentRow({
 }) {
   const evaluate = useEvaluateSegment(tenantId);
   const remove = useDeleteSegment(tenantId);
+  const toast = useToast();
   const members = useSegmentMembers(tenantId, open ? segment.id : null);
   const evaluated = segment.lastEvaluatedAt
     ? timestampDate(segment.lastEvaluatedAt).toLocaleString()
@@ -1244,15 +1252,22 @@ function SegmentRow({
           <span className="text-xs text-stone-400">evaluated {evaluated}</span>
           <Button
             variant="secondary"
-            onClick={() => evaluate.mutate(segment.id)}
+            onClick={() =>
+              evaluate.mutate(segment.id, {
+                onSuccess: (r) => toast.push(`Evaluated — ${r.memberCount} members`),
+                onError: (e) => toast.push(String(e), "error"),
+              })
+            }
             disabled={evaluate.isPending}
           >
-            {evaluate.isPending ? "Evaluating…" : "Evaluate now"}
+            {evaluate.isPending ? <Spinner /> : "Evaluate now"}
           </Button>
           <Button
             variant="secondary"
             className="text-red-600"
-            onClick={() => remove.mutate(segment.id)}
+            onClick={() =>
+              remove.mutate(segment.id, { onSuccess: () => toast.push("Segment deleted") })
+            }
             disabled={remove.isPending}
           >
             Delete
@@ -1494,7 +1509,7 @@ function SchemasPanel({ tenantId }: { tenantId: string }) {
 
   return (
     <Card title="Event schema catalog">
-      {schemas.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+      {schemas.isLoading && <SkeletonRows rows={4} />}
       {schemas.data?.schemas.length === 0 && (
         <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
           No events seen yet — send one through the gateway.
