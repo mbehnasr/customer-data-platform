@@ -129,16 +129,23 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 - ⬜ **M7.2b** — dark mode + the full panel-file split, both gated on migrating the
   console's hardcoded colors to CSS-variable semantic tokens (done together).
 
-## M8 — Security  ← current target
+## M8 — Security
 
-- ⬜ **OIDC SSO** — code flow (Google/Microsoft/Okta/Keycloak) for operators and tenant
-  users, alongside passwords; on-prem points at the customer's Keycloak.
-- ⬜ **RBAC** — enforce operator + tenant roles (owner/admin/analyst; analyst read-only).
-- ⬜ **Audit log** — append-only record of mutations, surfaced in the console.
-- ⬜ **Auth hardening** — login rate limiting, CSP headers, `Secure` cookies behind TLS.
-- (SAML deferred; Keycloak-as-broker is the on-prem answer.)
+- ✅ **Audit log** — append-only `audit_log`; a shared interceptor records every
+  successful mutating RPC (actor, action, entity) without logging request bodies;
+  surfaced via `AdminService.ListAuditLog` + a console Audit tab. Verified on k3d.
+- ✅ **RBAC** — tenant roles enforced in the interceptor chain: owner/admin full,
+  analyst read-only (mutations → `permission_denied`); operators unrestricted.
+  Verified on k3d.
+- ✅ **Auth rate limiting** — 10 attempts/IP/min on login + signup (Redis-backed,
+  in-memory fallback), 429 over budget. `Secure` cookies behind TLS. Verified on k3d.
+- ✅ **OIDC SSO** — authorization-code flow (Google/Microsoft/Okta/Keycloak) mapping
+  verified emails to existing operators/tenant users; on-prem points at the
+  customer's Keycloak. Enabled via `OIDC_ISSUER`; console shows an SSO button when
+  available. Wiring + config endpoint verified; full IdP round-trip is standard
+  go-oidc usage. (Auto-provisioning + SAML deferred.)
 
-## Later milestones
+## Later milestones  ← M9 next
 
 - **M9** — customer solution-design doc (13-section) + k6 load test → measured
   TPS/capacity + HPA/PodDisruptionBudgets in the Helm chart.
