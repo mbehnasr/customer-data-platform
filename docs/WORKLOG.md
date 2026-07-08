@@ -475,3 +475,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T15:27:21Z — `.github/workflows/release.yml`
 - 2026-07-08T15:27:48Z — `scripts/e2e-smoke.sh`
 - 2026-07-08T15:28:06Z — `.github/workflows/e2e.yml`
+- 2026-07-08T15:34:41Z — `docs/ROADMAP.md`

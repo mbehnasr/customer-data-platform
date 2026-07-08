@@ -155,8 +155,16 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 - ✅ **HA config** — gateway HPA (CPU) + PodDisruptionBudgets in the Helm chart
   (opt-in via values).
 
-## Later milestones  ← M10 next
+## M10 — On-prem packaging + licensing
 
-- **M10** — on-prem packaging + ed25519 feature licensing + release CI (incl. CI e2e).
+- ✅ **Feature licensing** — ed25519-signed license (`internal/license`); no license →
+  OSS-core (ingest/profiles/segments), with campaigns/analytics/SSO gated by a Connect
+  interceptor. `cmd/licensegen` (build-tagged) issues licenses. Verified live on k3d.
+- ✅ **Packaging** — `docs/customer/INSTALL.md`; air-gap notes; chart HPA/PDB.
+- ✅ **CI** — `release.yml` (images → GHCR + Helm package on tags) and `e2e.yml`
+  (k3d boot → Helm deploy → `scripts/e2e-smoke.sh`, verified passing live).
+
+## Later milestones  ← M11 next
+
 - **M11** — Android (Kotlin) / iOS (Swift) / Flutter SDKs from the proto contracts + REST API doc.
 - **M12** — MCP server exposing segments/campaigns/analytics as tools for marketing teams.
