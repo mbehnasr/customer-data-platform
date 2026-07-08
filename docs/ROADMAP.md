@@ -102,7 +102,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   subject/body.
 - ✅ Onboarding wizard — key → snippet → first event confirmed live over SSE.
 
-## M5 — Hardening (next up)
+## M5 — Hardening
 
 - ✅ **Console auth** — operator accounts (bcrypt) with server-side sessions
   (hashed opaque tokens, HttpOnly cookie, 7d TTL). All admin surfaces — Admin/
@@ -117,3 +117,31 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   enabled via `MINIO_ENDPOINT`. Verified on k3d through the S3 API.
 - ⬜ **CI e2e against k3d** — GitHub Actions job that boots k3d + deps, deploys
   the Helm chart, and runs the ingest → profile → segment → campaign smoke test.
+
+## M7 — Marketing site + console craft
+
+- ✅ **Marketing site** (separate repo `cdp-site`) — Next.js landing, pricing, and an
+  MDX blog with full SEO (sitemap, robots, OpenGraph/Twitter, JSON-LD, RSS `/feed.xml`)
+  and a `/signup` flow that provisions a workspace via the control-plane's `/auth/signup`.
+- ✅ **Console craft pass** — distinctive typography (Hanken Grotesk + JetBrains Mono
+  via `next/font`, replacing system fonts), skeleton loaders, a toast system for
+  mutation feedback, and refined motion/focus. See [../web/DESIGN.md](../web/DESIGN.md).
+- ⬜ **M7.2b** — dark mode + the full panel-file split, both gated on migrating the
+  console's hardcoded colors to CSS-variable semantic tokens (done together).
+
+## M8 — Security  ← current target
+
+- ⬜ **OIDC SSO** — code flow (Google/Microsoft/Okta/Keycloak) for operators and tenant
+  users, alongside passwords; on-prem points at the customer's Keycloak.
+- ⬜ **RBAC** — enforce operator + tenant roles (owner/admin/analyst; analyst read-only).
+- ⬜ **Audit log** — append-only record of mutations, surfaced in the console.
+- ⬜ **Auth hardening** — login rate limiting, CSP headers, `Secure` cookies behind TLS.
+- (SAML deferred; Keycloak-as-broker is the on-prem answer.)
+
+## Later milestones
+
+- **M9** — customer solution-design doc (13-section) + k6 load test → measured
+  TPS/capacity + HPA/PodDisruptionBudgets in the Helm chart.
+- **M10** — on-prem packaging + ed25519 feature licensing + release CI (incl. CI e2e).
+- **M11** — Android (Kotlin) / iOS (Swift) / Flutter SDKs from the proto contracts + REST API doc.
+- **M12** — MCP server exposing segments/campaigns/analytics as tools for marketing teams.

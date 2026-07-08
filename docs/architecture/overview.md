@@ -1,62 +1,87 @@
-# Architecture overview — M1 data plane
+# Architecture overview
+
+The CDP is four stateless Go services over a shared data tier (Postgres, ClickHouse,
+Redpanda, Redis, MinIO), with a Next.js ops console and a separate marketing site.
+Every event, row, message key, and query is scoped by `tenant_id`.
 
 ```
-  JS Web SDK ─┐
-              ├─HTTP/batch─▶ ┌──────────────┐        ┌────────────────┐
-  Server API ─┘             │  Ingestion   │──produce─▶│   Redpanda     │
-                            │   Gateway    │         │  events.raw    │
-                            │  (Go, chi)   │         └───────┬────────┘
-                            └──────┬───────┘                 │ consume
-                  auth · rate-limit │ dedup                   ▼
-                  validate · enrich │            ┌────────────────────────┐
-                            ┌───────▼──────┐     │  Processor (Go)        │
-                            │    Redis     │◀────│  · schema registry chk │
-                            │ ratelimit/   │     │  · identity resolution │
-                            │ dedup/idgraph│     │  · tenant routing      │
-                            └──────────────┘     └─────┬───────┬──────────┘
-                                          events.enriched      dead-letter
-                                                 │       │         │
-                          ┌──────────────────────┼───────┼─────────┘
-                          ▼                       ▼       ▼
-                  ┌───────────────┐      ┌────────────┐ ┌──────────┐
-                  │  ClickHouse   │      │ PostgreSQL │ │  MinIO   │
-                  │ events +      │      │ tenants,   │ │ raw event│
-                  │ analytics     │      │ sources,   │ │ archive  │
-                  │ (columnar)    │      │ api_keys,  │ │ (S3 API) │
-                  │               │      │ catalog,   │ │          │
-                  │               │      │ profiles,  │ │          │
-                  │               │      │ id-graph   │ │          │
-                  └───────────────┘      └────────────┘ └──────────┘
+  JS SDK / mobile / server ─HTTP─▶ ┌──────────────┐  produce   ┌──────────────────┐
+                                   │  Gateway     │──────────▶ │ Redpanda         │
+                     API-key auth  │  (cmd/gateway)│            │  events.raw      │
+                     ratelimit·dedup└──────┬───────┘            └───┬──────────┬───┘
+                            (Redis) ◀──────┘             consume │          │ consume
+                                                                 ▼          ▼
+                                              ┌────────────────────────┐  ┌──────────────┐
+                                              │ Processor              │  │ Archiver     │
+                                              │ (cmd/processor)        │  │ (in processor)│
+                                              │ · schema registry      │  │  → MinIO      │
+                                              │ · identity resolution  │  │  raw JSONL    │
+                                              │ · profiles + traits    │  └──────────────┘
+                                              │ · real-time segments   │
+                                              │ · ClickHouse sink      │
+                                              └───┬───────┬────────┬───┘
+                                     events (CH)  │  profiles/  │   │ enter/exit
+                                                  ▼  segments   ▼   ▼ (Redpanda
+                                        ┌───────────────┐ ┌──────────┐ segments.transitions)
+                                        │  ClickHouse   │ │ Postgres │        │
+                                        │ events +      │ │ control  │        ▼
+                                        │ analytics     │ │ plane +  │  ┌──────────────┐
+                                        └───────▲───────┘ │ profiles │  │ Worker       │
+                                                │         │ + members│  │ (cmd/worker) │
+                            ┌───────────────────┘         └────▲─────┘  │ render+deliver│
+                            │                                  │        │ via channel   │
+                     ┌──────┴───────┐  Admin/Segment/Campaign/ │        │ providers     │
+                     │ Control-plane│  Analytics/Channel RPCs  │        └──────┬───────┘
+                     │(cmd/control- │◀─────────────────────────┘   email/SMS/Telegram/webhook
+                     │  plane)      │  + auth, live SSE tap,               │
+                     └──────▲───────┘  refresh loop (traits+segs)          ▼
+                            │ Connect-RPC (JSON/gRPC)                 (tenant's providers)
+                     ┌──────┴───────┐
+                     │  Ops console │  (web/)  ·  Marketing site (separate repo: cdp-site)
+                     └──────────────┘
 ```
 
 ## Services
 
-### Ingestion Gateway (`cmd/gateway`)
-Stateless HTTP service. Authenticates the tenant by API key, applies per-tenant rate
-limits (Redis), deduplicates by client-supplied `event_id` (Redis), writes the raw event
-to Redpanda `events.raw`, and archives it to MinIO. Returns `202 Accepted` immediately so
-ingestion never blocks on downstream processing. Horizontally scalable.
+### Gateway (`cmd/gateway`)
+Stateless ingestion. Authenticates the tenant by API key, applies per-tenant Redis rate
+limits, deduplicates by client `event_id`, and produces the raw event to Redpanda
+`events.raw`. Connect-RPC `cdp.ingest.v1` (`Track`/`Identify`/`Batch`) with browser CORS.
+Horizontally scalable; never blocks on downstream processing.
 
 ### Processor (`cmd/processor`)
-Consumes `events.raw`. Validates each event against the app-level schema registry
-(auto-registering new event/property shapes and flagging drift), resolves identity by
-stitching `anonymous_id` ↔ `user_id` in the identity graph, routes by tenant, and writes
-to ClickHouse (events) and PostgreSQL (profiles). Unprocessable events go to a
-dead-letter topic.
+Consumes `events.raw`: auto-registers event/property shapes in the schema registry
+(flagging drift), resolves `anonymous_id ↔ user_id` identity, maintains unified profiles
+and activity counters in Postgres, applies **real-time segment membership** updates,
+and writes events to ClickHouse. Poison messages route to `events.dlq`. Membership
+changes publish enter/exit records to `segments.transitions`. A co-resident **archiver**
+consumer (own group) persists `events.raw` to MinIO as per-tenant JSONL for replay.
 
-### Control-plane API (`cmd/controlplane`)
-Manages tenants/workspaces, sources, API keys, and serves the schema catalog and event
-inspector data to the ops console (Connect-RPC `cdp.admin.v1`).
+### Control-plane (`cmd/controlplane`)
+Serves all admin RPCs — `cdp.admin.v1` (tenants/sources/keys/profiles), `segment.v1`,
+`campaign.v1`, `analytics.v1` (funnels/retention over ClickHouse), `channel.v1` (tenant
+messaging providers, credentials AES-GCM-sealed). Hosts operator + tenant-user auth
+(bcrypt + hashed sessions), the live SSE event tap, and a refresh loop that recomputes
+computed traits then re-evaluates segments. Self-applies goose migrations on boot.
 
-### Ops Console (`web/`)
-Next.js app: live event inspector (SSE stream), source/API-key management, ingestion
-health.
+### Worker (`cmd/worker`)
+Consumes `segments.transitions`, matches active campaigns by trigger, enforces per-user
+cooldown, renders Go-template messages with profile traits, and delivers through the
+tenant's channel provider (SMTP/SendGrid/Twilio/Kavenegar/Telegram/webhook), recording
+each delivery.
 
-## Data flow guarantees
+### Ops console (`web/`) and marketing site (`cdp-site`, separate repo)
+Console: tabbed workspace view (sources/keys, catalog, profiles, segments, campaigns,
+analytics, live inspector, settings) with operator and tenant-user logins. Marketing
+site: landing/pricing/SEO blog + self-serve signup.
 
-- **At-least-once** delivery from gateway → Redpanda; dedup by `event_id` makes the
-  pipeline effectively idempotent.
-- **Back-pressure & replay** provided by Redpanda; the processor can be scaled or replayed
-  independently of ingestion.
-- **Tenant isolation** enforced at every hop: API key → tenant_id, message keys carry
-  tenant_id, all storage rows/partitions are tenant-scoped.
+## Data-flow guarantees
+
+- **At-least-once** gateway → Redpanda; dedup by `event_id` makes the pipeline
+  effectively idempotent. The archiver commits offsets only after a successful flush.
+- **Back-pressure & replay** via Redpanda; the processor, archiver, and worker are
+  independent consumer groups that scale and replay separately.
+- **Tenant isolation** at every hop: API key → `tenant_id`; message keys carry
+  `tenant_id`; all rows/partitions are tenant-scoped; a Connect interceptor pins tenant
+  users to their own tenant on every admin RPC, and the live SSE tap rejects cross-tenant
+  subscriptions.

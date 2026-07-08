@@ -5,13 +5,19 @@ Guidance for Claude Code (and humans) working in this repository.
 ## What this is
 
 A **Customer Data Platform (CDP)** — a WebEngage-style, multi-tenant SaaS that ingests
-customer events, unifies identities into profiles, supports segmentation, and (later)
-drives multi-channel campaigns. Event-driven and cloud-native, designed to run on
-Kubernetes with no cloud-provider lock-in.
+customer events, unifies identities into profiles, computes traits, builds real-time
+segments, triggers multi-channel campaigns, and reports funnels/retention. Event-driven
+and cloud-native, designed to run on Kubernetes with no cloud-provider lock-in — sold
+either as hosted SaaS or as a self-hosted install.
 
-**Current milestone: M1 — the data plane (ingestion + storage).** See
-[docs/ROADMAP.md](docs/ROADMAP.md) for status and [docs/architecture/overview.md](docs/architecture/overview.md)
-for the system design.
+**Delivered: M1–M7** (full data plane, segmentation, campaigns + channel worker,
+analytics, self-serve tenants + messaging providers, operator auth, MinIO raw archive,
+console craft pass). **Current milestone: M8 — security (OIDC SSO, RBAC, audit log).**
+See [docs/ROADMAP.md](docs/ROADMAP.md) for status and
+[docs/architecture/overview.md](docs/architecture/overview.md) for the system design.
+
+The public marketing site + SEO blog + self-serve signup lives in a **separate repo**
+(`cdp-site`, github.com/mbehnasr/cdp-site) so it deploys independently.
 
 ## Locked decisions (see ADR-0001)
 
@@ -24,27 +30,58 @@ for the system design.
 | Control plane + profiles | PostgreSQL (via `pgx` + `sqlc`, migrations via `goose`) |
 | Cache / rate-limit / dedup / identity graph | Redis |
 | Object storage / raw archive | MinIO (S3 compatible) |
-| Frontend | Next.js + React + TypeScript, TanStack Query, Tailwind + shadcn/ui |
+| Frontend | Next.js + React + TypeScript, TanStack Query, Tailwind + custom `ui.tsx` primitives |
+| Secrets at rest | AES-256-GCM (`internal/secrets`, `SECRETS_KEY`) for tenant provider creds |
 | Tenancy | Hybrid: shared DB keyed by `tenant_id`, dedicated infra for large tenants later |
 | Events | Flexible JSON + app-level schema registry (auto-register, drift detection) |
 | Deploy | Self-hosted k8s, Helm, cloud-agnostic; local via k3d + Tilt |
 | Observability | OpenTelemetry → Prometheus / Grafana / Loki / Tempo |
 
+## Services
+
+Four Go binaries (`cmd/<svc>`), all deployed by the Helm chart:
+
+| Service | Role |
+|---------|------|
+| `gateway` | Ingestion: `Track`/`Identify`/`Batch`, API-key auth, Redis rate-limit + dedup → Redpanda `events.raw`. CORS for the browser SDK. |
+| `controlplane` | All admin RPCs (Admin/Segment/Campaign/Analytics/Channel), operator + tenant-user auth, live SSE tap, computed-traits + segment-eval refresh loop. Self-applies goose migrations on boot. |
+| `processor` | Consumes `events.raw`: schema registry, identity resolution, profiles, ClickHouse sink, real-time segment membership, `events.dlq` dead-letter, and the MinIO raw archiver. |
+| `worker` | Consumes `segments.transitions`; renders + delivers campaigns through tenant channel providers; records deliveries. |
+
+Proto services live in `proto/cdp/<svc>/v1`: `ingest`, `admin`, `segment`, `campaign`,
+`analytics`, `channel`.
+
 ## Repository layout
 
 ```text
-cmd/<service>/        Service entrypoints (gateway, processor, controlplane)
-internal/             Private application code (not importable externally)
+cmd/<service>/        Service entrypoints (gateway, controlplane, processor, worker)
+internal/             Private application code (auth, segment, channels, secrets, archive, worker, …)
 proto/cdp/<svc>/v1/   Protobuf API definitions (source of truth for contracts)
 gen/                  Generated Go code (buf; gitignored — run `task generate`)
-web/                  Next.js ops console (generated TS clients in web/src/gen)
-db/migrations/        goose SQL migrations
+web/                  Next.js ops console (generated TS clients in web/src/gen; see web/DESIGN.md)
+db/migrations/        goose SQL migrations (forward-only, numbered)
 db/queries/           sqlc query files
-deploy/local/         docker-compose deps, k3d config, k8s manifests
+deploy/local/         docker-compose deps, k3d config, k8s manifests (incl. MinIO, observability)
 deploy/helm/cdp/      Helm chart (cloud-native deploy)
-docs/                 Architecture, ADRs, ROADMAP, WORKLOG
+docs/                 Architecture, ADRs, ROADMAP, WORKLOG, TOOLING, DEVELOPMENT
+.claude/agents/       Project sub-agents (see below)
 scripts/hooks/        Claude Code hook scripts
 ```
+
+## Key environment variables
+
+Set in `deploy/helm/cdp/values.yaml` (`config:`) for cluster runs:
+
+| Var | Used by | Purpose |
+|-----|---------|---------|
+| `DATABASE_URL` | all | Postgres control plane + profiles |
+| `CLICKHOUSE_DSN` | controlplane, processor | analytics store (segments, traits, funnels) |
+| `REDPANDA_BROKERS` | all | Kafka-API bus |
+| `REDIS_URL` | gateway | rate-limit, dedup |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | controlplane | bootstrap operator on first boot |
+| `SECRETS_KEY` | controlplane, worker | 32-byte base64 AES key sealing tenant channel creds |
+| `MINIO_ENDPOINT` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET` | processor | raw event archive (unset = disabled) |
+| `SEGMENT_EVAL_INTERVAL` | controlplane | refresh-loop cadence (default 1m) |
 
 ## Common commands (via `task`)
 
@@ -82,6 +119,23 @@ Run `task` (no args) to list everything.
 Configured in `.claude/settings.json`:
 - **PostToolUse (Write/Edit/MultiEdit)** → auto-formats saved Go files and appends a
   line to [docs/WORKLOG.md](docs/WORKLOG.md) (the running history of changes).
+
+## Project sub-agents (`.claude/agents/`)
+
+Four repo-specific agents encode this project's conventions and tribal knowledge —
+invoke them for the matching work:
+
+- **`cdp-reviewer`** — reviews a diff against the house rules (tenant isolation,
+  generated-code hygiene, migration discipline, Go conventions, secrets handling).
+- **`cdp-e2e`** — verifies features on the local k3d cluster (image build/roll with
+  unique tags, port-forward quirks, seed + assert flows).
+- **`cdp-ui`** — builds console/site UI in the Claude-style design language (see
+  [web/DESIGN.md](web/DESIGN.md)) + frontend-aesthetics principles.
+- **`cdp-docs`** — maintains ROADMAP/architecture and the customer solution-design
+  package with measured-only capacity numbers.
+
+The **graphify** skill (global) turns the repo into a queryable knowledge graph
+(`graphify-out/`, gitignored) — use `/graphify query "…"` for architecture questions.
 
 ## House rules for Claude
 

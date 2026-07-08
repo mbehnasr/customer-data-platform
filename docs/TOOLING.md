@@ -112,3 +112,22 @@ Configured in `.claude/settings.json`; script under `scripts/hooks/`.
 
 This keeps `docs/WORKLOG.md` an automatic, chronological record of every file change —
 "the flow of updating". Hooks load at Claude Code session start.
+
+## 11. Claude Code sub-agents & skills
+
+Project sub-agents live in `.claude/agents/` and encode this repo's conventions and
+operational knowledge. Invoke them (or let Claude route to them) for the matching task:
+
+| Agent | Use for |
+|-------|---------|
+| `cdp-reviewer` | Reviewing a diff against the house rules before committing |
+| `cdp-e2e` | Verifying a feature end-to-end on the local k3d cluster |
+| `cdp-ui` | Console / marketing-site UI in the project design language (`web/DESIGN.md`) |
+| `cdp-docs` | Keeping ROADMAP / architecture / customer docs current |
+
+Skills (global, not repo-specific):
+
+- **graphify** (`/graphify`) — turns the repo into a queryable knowledge graph in
+  `graphify-out/` (gitignored). Use `/graphify query "<question>"` for architecture and
+  dependency questions instead of re-reading the whole tree.
+- **dataviz** — chart/visualization design guidance; load before building Analytics viz.
