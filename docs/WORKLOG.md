@@ -462,3 +462,16 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T15:12:41Z — `deploy/helm/cdp/templates/pdb.yaml`
 - 2026-07-08T15:14:42Z — `docs/customer/SOLUTION_DESIGN.md`
 - 2026-07-08T15:15:31Z — `docs/ROADMAP.md`
+- 2026-07-08T15:17:15Z — `internal/license/license.go`
+- 2026-07-08T15:18:16Z — `internal/license/key.go`
+- 2026-07-08T15:18:26Z — `cmd/licensegen/main.go`
+- 2026-07-08T15:19:00Z — `internal/license/license_test.go`
+- 2026-07-08T15:19:56Z — `internal/controlplane/license.go`
+- 2026-07-08T15:20:37Z — `cmd/controlplane/main.go`
+- 2026-07-08T15:21:33Z — `cmd/controlplane/main.go`
+- 2026-07-08T15:22:02Z — `cmd/controlplane/main.go`
+- 2026-07-08T15:23:20Z — `internal/license/license.go`
+- 2026-07-08T15:26:58Z — `docs/customer/INSTALL.md`
+- 2026-07-08T15:27:21Z — `.github/workflows/release.yml`
+- 2026-07-08T15:27:48Z — `scripts/e2e-smoke.sh`
+- 2026-07-08T15:28:06Z — `.github/workflows/e2e.yml`

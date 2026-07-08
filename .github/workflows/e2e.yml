@@ -1,0 +1,52 @@
+name: E2E
+
+# Boots a k3d cluster, deploys the dependency stack + the four services via Helm,
+# and runs the ingest → pipeline → catalog smoke test. Gates the full data plane
+# on every push to main.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: ko-build/setup-ko@v0.6
+      - uses: AbsaOSS/k3d-action@v2
+        with:
+          cluster-name: cdp
+          args: --agents 1
+
+      - name: Build and import service images
+        env:
+          KO_DOCKER_REPO: ko.local
+        run: |
+          for svc in gateway controlplane processor worker; do
+            img=$(ko build --local --bare -t ci ./cmd/$svc)
+            k3d image import -c cdp "ko.local/$svc:ci"
+          done
+
+      - name: Deploy dependencies
+        run: |
+          kubectl apply -f deploy/local/k8s/deps.yaml
+          kubectl rollout status deploy/postgres deploy/redis deploy/redpanda deploy/clickhouse --timeout=300s
+
+      - name: Deploy CDP
+        run: |
+          helm upgrade --install cdp deploy/helm/cdp \
+            --set image.registry=ko.local --set image.tag=ci --set image.pullPolicy=IfNotPresent
+          kubectl rollout status deploy/gateway deploy/controlplane deploy/processor deploy/worker --timeout=300s
+
+      - name: Smoke test
+        run: |
+          kubectl port-forward svc/controlplane 18090:8090 &
+          kubectl port-forward svc/gateway 18080:8080 &
+          for i in $(seq 1 60); do curl -sf localhost:18090/healthz && break; sleep 2; done
+          bash scripts/e2e-smoke.sh

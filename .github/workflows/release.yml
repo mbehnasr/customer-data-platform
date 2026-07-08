@@ -1,0 +1,50 @@
+name: Release
+
+# On a version tag, build and publish the four service images to GHCR and
+# package the Helm chart. Images are tagged with the release version and pushed
+# with ko; the chart is uploaded as a release asset.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [gateway, controlplane, processor, worker]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: ko-build/setup-ko@v0.6
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | ko login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Build and push ${{ matrix.service }}
+        env:
+          KO_DOCKER_REPO: ghcr.io/${{ github.repository_owner }}/cdp
+        run: |
+          ko build --bare --tags "${GITHUB_REF_NAME},latest" \
+            --platform=linux/amd64,linux/arm64 \
+            -t "${GITHUB_REF_NAME}" ./cmd/${{ matrix.service }}
+
+  chart:
+    runs-on: ubuntu-latest
+    needs: images
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Package chart
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          helm package deploy/helm/cdp --version "$VERSION" --app-version "$VERSION"
+      - name: Attach chart to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "cdp-*.tgz"

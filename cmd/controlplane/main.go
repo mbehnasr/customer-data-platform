@@ -28,6 +28,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/internal/auth"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
 	"github.com/mbehnasr/customer-data-platform/internal/event"
+	"github.com/mbehnasr/customer-data-platform/internal/license"
 	"github.com/mbehnasr/customer-data-platform/internal/live"
 	"github.com/mbehnasr/customer-data-platform/internal/secrets"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
@@ -61,6 +62,21 @@ func run() error {
 		defer cancel()
 		_ = tel.Shutdown(sctx)
 	}()
+
+	// Feature licensing: no LICENSE_FILE → OSS-core (ingest/profiles/segments);
+	// campaigns, analytics, SSO, and MCP are gated features.
+	pubKey, err := license.PublicKey(envOr("LICENSE_PUBLIC_KEY", license.DefaultPublicKey))
+	if err != nil {
+		return fmt.Errorf("license public key: %w", err)
+	}
+	lic, err := license.Load(os.Getenv("LICENSE_FILE"), pubKey)
+	if err != nil {
+		return fmt.Errorf("load license: %w", err)
+	}
+	slog.Info("license loaded", "customer", lic.Customer(),
+		"campaigns", lic.Enabled(license.FeatureCampaigns),
+		"analytics", lic.Enabled(license.FeatureAnalytics),
+		"sso", lic.Enabled(license.FeatureSSO))
 
 	if err := storage.RunMigrations(ctx, dsn, migrations.FS); err != nil {
 		return fmt.Errorf("run migrations: %w", err)
@@ -165,7 +181,10 @@ func run() error {
 	// OIDC SSO (optional): existing operators/tenant users can sign in through an
 	// external IdP. On-prem installs point OIDC_ISSUER at the customer's Keycloak.
 	oidcEnabled := false
-	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
+	switch issuer := os.Getenv("OIDC_ISSUER"); {
+	case issuer != "" && !lic.Enabled(license.FeatureSSO):
+		slog.Warn("OIDC_ISSUER set but SSO is not licensed; SSO disabled")
+	case issuer != "":
 		oidcSvc, oerr := auth.NewOIDC(ctx, auth.OIDCConfig{
 			Issuer:       issuer,
 			ClientID:     os.Getenv("OIDC_CLIENT_ID"),
@@ -190,6 +209,7 @@ func run() error {
 	scope := connect.WithInterceptors(
 		controlplane.TenantScopeInterceptor(),
 		controlplane.RBACInterceptor(),
+		controlplane.LicenseInterceptor(lic),
 		controlplane.AuditInterceptor(pool),
 	)
 	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool), scope)
