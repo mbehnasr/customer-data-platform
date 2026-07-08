@@ -164,7 +164,16 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 - ✅ **CI** — `release.yml` (images → GHCR + Helm package on tags) and `e2e.yml`
   (k3d boot → Helm deploy → `scripts/e2e-smoke.sh`, verified passing live).
 
-## Later milestones  ← M11 next
+## M11 — SDKs
 
-- **M11** — Android (Kotlin) / iOS (Swift) / Flutter SDKs from the proto contracts + REST API doc.
+- ✅ **SDK spec** — `sdk/SPEC.md` (anon-id persistence, batching, retry, flush-on-
+  background, identify) shared by every client.
+- ✅ **Native SDKs** — Kotlin/Android (`sdk/kotlin`), Swift/iOS (`sdk/swift`), and
+  Flutter/Dart (`sdk/flutter`), each a thin Connect-JSON HTTP client (no codegen
+  needed). Written to spec; not compiled in-repo (no mobile toolchains here).
+- ✅ **REST API doc** — `docs/customer/API.md`, the normative HTTP ingestion
+  contract for any platform.
+
+## Later milestones  ← M12 next
+
 - **M12** — MCP server exposing segments/campaigns/analytics as tools for marketing teams.

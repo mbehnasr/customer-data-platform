@@ -476,3 +476,15 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T15:27:48Z — `scripts/e2e-smoke.sh`
 - 2026-07-08T15:28:06Z — `.github/workflows/e2e.yml`
 - 2026-07-08T15:34:41Z — `docs/ROADMAP.md`
+- 2026-07-08T15:52:43Z — `sdk/SPEC.md`
+- 2026-07-08T15:53:09Z — `docs/customer/API.md`
+- 2026-07-08T15:53:42Z — `sdk/kotlin/src/main/kotlin/com/cdp/sdk/Cdp.kt`
+- 2026-07-08T15:53:55Z — `sdk/kotlin/build.gradle.kts`
+- 2026-07-08T15:54:01Z — `sdk/kotlin/README.md`
+- 2026-07-08T15:54:28Z — `sdk/swift/Sources/CDP/Cdp.swift`
+- 2026-07-08T15:54:44Z — `sdk/swift/Package.swift`
+- 2026-07-08T15:54:48Z — `sdk/swift/README.md`
+- 2026-07-08T15:55:15Z — `sdk/flutter/lib/cdp.dart`
+- 2026-07-08T15:55:43Z — `sdk/flutter/pubspec.yaml`
+- 2026-07-08T15:55:45Z — `sdk/flutter/README.md`
+- 2026-07-08T15:56:58Z — `docs/ROADMAP.md`
