@@ -254,3 +254,12 @@ export function useSegmentMembers(tenantId: string | undefined, segmentId: strin
     enabled: Boolean(tenantId && segmentId),
   });
 }
+
+export function useAuditLog(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["audit", tenantId],
+    // A tenant user must scope to its own tenant; operators pass "" for all.
+    queryFn: () => adminClient.listAuditLog({ tenantId: tenantId ?? "", limit: 100 }),
+    refetchInterval: 10000,
+  });
+}

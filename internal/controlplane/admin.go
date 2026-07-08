@@ -271,6 +271,52 @@ func (h *AdminHandler) GetIngestionHealth(
 	return connect.NewResponse(&adminv1.GetIngestionHealthResponse{}), nil
 }
 
+// ListAuditLog returns recent mutating actions, newest first. Tenant users are
+// scoped to their own tenant by the tenant-scope interceptor; operators may pass
+// an empty tenant_id to see every tenant's actions.
+func (h *AdminHandler) ListAuditLog(
+	ctx context.Context, req *connect.Request[adminv1.ListAuditLogRequest],
+) (*connect.Response[adminv1.ListAuditLogResponse], error) {
+	var tenantID pgtype.UUID
+	if raw := req.Msg.GetTenantId(); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid tenant_id: %w", err))
+		}
+		tenantID = pgtype.UUID{Bytes: id, Valid: true}
+	}
+	limit := req.Msg.GetLimit()
+	if limit == 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := req.Msg.GetOffset()
+	if offset > math.MaxInt32 {
+		offset = math.MaxInt32
+	}
+	rows, err := h.q.ListAuditLog(ctx, dbgen.ListAuditLogParams{
+		TenantID: tenantID,
+		Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
+		Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
+	})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list audit log: %w", err))
+	}
+	out := make([]*adminv1.AuditEntry, len(rows))
+	for i, r := range rows {
+		out[i] = &adminv1.AuditEntry{
+			ActorKind: r.ActorKind,
+			Actor:     r.Actor,
+			Action:    r.Action,
+			Entity:    r.Entity,
+			At:        tspb(r.At),
+		}
+	}
+	return connect.NewResponse(&adminv1.ListAuditLogResponse{Entries: out}), nil
+}
+
 // --- conversions ---
 
 func toTenantPB(t dbgen.Tenant) *adminv1.Tenant {

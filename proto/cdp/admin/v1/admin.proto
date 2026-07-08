@@ -19,6 +19,7 @@ service AdminService {
   rpc ListComputedTraits(ListComputedTraitsRequest) returns (ListComputedTraitsResponse);
   rpc DeleteComputedTrait(DeleteComputedTraitRequest) returns (DeleteComputedTraitResponse);
   rpc GetIngestionHealth(GetIngestionHealthRequest) returns (GetIngestionHealthResponse);
+  rpc ListAuditLog(ListAuditLogRequest) returns (ListAuditLogResponse);
 }
 
 message Tenant {
@@ -191,4 +192,24 @@ message GetIngestionHealthResponse {
   uint64 events_last_hour = 1;
   uint64 rejected_last_hour = 2;
   double lag_seconds = 3;
+}
+
+// AuditEntry is one recorded mutating action.
+message AuditEntry {
+  string actor_kind = 1; // operator | tenant_user
+  string actor = 2;      // email
+  string action = 3;     // e.g. campaign.create
+  string entity = 4;     // affected name, when known
+  google.protobuf.Timestamp at = 5;
+}
+
+message ListAuditLogRequest {
+  // Tenant users must pass their own tenant_id; operators may leave it empty to
+  // see every tenant's actions.
+  string tenant_id = 1;
+  uint32 limit = 2;  // defaults to 50, capped at 200
+  uint32 offset = 3;
+}
+message ListAuditLogResponse {
+  repeated AuditEntry entries = 1;
 }

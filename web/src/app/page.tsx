@@ -11,6 +11,7 @@ import { type Segment, TraitOp } from "@/gen/cdp/segment/v1/segment_pb";
 import {
   PROFILES_PAGE_SIZE,
   type SegmentDefinitionInit,
+  useAuditLog,
   useCampaigns,
   useFunnel,
   useRetention,
@@ -47,6 +48,7 @@ const TABS = [
   "Campaigns",
   "Live",
   "Analytics",
+  "Audit",
   "Settings",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -262,6 +264,7 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
               {tab === "Campaigns" && <CampaignsPanel tenantId={selectedTenant.id} />}
               {tab === "Live" && <LivePanel tenantId={selectedTenant.id} />}
               {tab === "Analytics" && <AnalyticsPanel tenantId={selectedTenant.id} />}
+              {tab === "Audit" && <AuditPanel tenantId={selectedTenant.id} />}
               {tab === "Settings" && <SettingsPanel tenantId={selectedTenant.id} />}
             </>
           ) : (
@@ -1502,6 +1505,33 @@ function parseTraits(json: string): Record<string, unknown> {
 function formatTrait(v: unknown): string {
   if (typeof v === "string") return v;
   return JSON.stringify(v) ?? String(v);
+}
+
+function AuditPanel({ tenantId }: { tenantId: string }) {
+  const audit = useAuditLog(tenantId);
+  return (
+    <Card title="Audit log">
+      {audit.isLoading && <SkeletonRows rows={5} />}
+      {audit.data?.entries.length === 0 && (
+        <EmptyState>No recorded actions yet — mutations appear here as they happen.</EmptyState>
+      )}
+      <ul className="divide-y divide-stone-100">
+        {audit.data?.entries.map((e, i) => (
+          <li key={i} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 py-2 text-sm">
+            <span className="w-40 shrink-0 text-xs tabular-nums text-stone-400">
+              {e.at ? timestampDate(e.at).toLocaleString() : ""}
+            </span>
+            <Badge className="bg-[#f3e6df] font-mono text-[#b5563a]">{e.action}</Badge>
+            {e.entity && <span className="font-medium text-stone-800">{e.entity}</span>}
+            <span className="ml-auto text-xs text-stone-500">
+              {e.actor}
+              <span className="text-stone-400"> · {e.actorKind === "operator" ? "operator" : "user"}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 function SchemasPanel({ tenantId }: { tenantId: string }) {

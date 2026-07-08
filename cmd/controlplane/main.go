@@ -148,7 +148,14 @@ func run() error {
 	mux.Handle("/auth/me", authGuard.MeHandler())
 
 	guard := authGuard.Middleware
-	scope := connect.WithInterceptors(controlplane.TenantScopeInterceptor())
+	// Tenant-scope runs first (reject cross-tenant), then RBAC (reject writes for
+	// read-only roles), then audit records successful mutations. Shared by all
+	// admin services.
+	scope := connect.WithInterceptors(
+		controlplane.TenantScopeInterceptor(),
+		controlplane.RBACInterceptor(),
+		controlplane.AuditInterceptor(pool),
+	)
 	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool), scope)
 	mux.Handle(path, guard(handler))
 	segPath, segHandler := segmentv1connect.NewSegmentServiceHandler(

@@ -422,3 +422,17 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-07T13:30:41Z — `docs/ROADMAP.md`
 - 2026-07-07T13:32:42Z — `docs/TOOLING.md`
 - 2026-07-07T13:34:44Z — `docs/architecture/overview.md`
+- 2026-07-08T14:21:29Z — `db/migrations/00009_audit_log.sql`
+- 2026-07-08T14:21:32Z — `db/queries/audit_log.sql`
+- 2026-07-08T14:22:28Z — `internal/controlplane/audit.go`
+- 2026-07-08T14:23:01Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-08T14:23:06Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-08T14:24:14Z — `internal/controlplane/admin.go`
+- 2026-07-08T14:25:06Z — `cmd/controlplane/main.go`
+- 2026-07-08T14:25:28Z — `internal/controlplane/rbac.go`
+- 2026-07-08T14:26:29Z — `web/src/lib/api.ts`
+- 2026-07-08T14:26:51Z — `web/src/app/page.tsx`
+- 2026-07-08T14:27:13Z — `web/src/app/page.tsx`
+- 2026-07-08T14:27:15Z — `web/src/app/page.tsx`
+- 2026-07-08T14:27:31Z — `web/src/app/page.tsx`
+- 2026-07-08T14:28:49Z — `internal/controlplane/audit_test.go`
