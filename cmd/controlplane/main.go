@@ -162,6 +162,27 @@ func run() error {
 	mux.Handle("/auth/tenant/logout", authGuard.TenantLogoutHandler())
 	mux.Handle("/auth/me", authGuard.MeHandler())
 
+	// OIDC SSO (optional): existing operators/tenant users can sign in through an
+	// external IdP. On-prem installs point OIDC_ISSUER at the customer's Keycloak.
+	oidcEnabled := false
+	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
+		oidcSvc, oerr := auth.NewOIDC(ctx, auth.OIDCConfig{
+			Issuer:       issuer,
+			ClientID:     os.Getenv("OIDC_CLIENT_ID"),
+			ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
+			RedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
+			ConsoleURL:   envOr("CONSOLE_URL", "/"),
+		}, authSvc, tenantSvc)
+		if oerr != nil {
+			return fmt.Errorf("oidc: %w", oerr)
+		}
+		mux.Handle("/auth/oidc/login", oidcSvc.LoginHandler())
+		mux.Handle("/auth/oidc/callback", oidcSvc.CallbackHandler())
+		oidcEnabled = true
+		slog.Info("OIDC SSO enabled", "issuer", issuer)
+	}
+	mux.Handle("/auth/config", authGuard.ConfigHandler(oidcEnabled))
+
 	guard := authGuard.Middleware
 	// Tenant-scope runs first (reject cross-tenant), then RBAC (reject writes for
 	// read-only roles), then audit records successful mutations. Shared by all

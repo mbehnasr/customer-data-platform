@@ -38,7 +38,7 @@ import {
 } from "@/lib/api";
 import { OnboardingWizard } from "@/components/panels/OnboardingWizard";
 import { SettingsPanel } from "@/components/panels/SettingsPanel";
-import { type Me, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
+import { type Me, useAuthConfig, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
 
 const TABS = [
   "Sources & keys",
@@ -77,6 +77,7 @@ function LoginScreen({ onSignup }: { onSignup: (apiKey: string | null) => void }
   const [mode, setMode] = useState<LoginMode>("workspace");
   const login = useLogin(mode === "operator" ? "operator" : "tenant_user");
   const signup = useSignup();
+  const authConfig = useAuthConfig();
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -148,6 +149,21 @@ function LoginScreen({ onSignup }: { onSignup: (apiKey: string | null) => void }
             </Button>
             {err && <p className="text-xs text-red-600">{String(err.message)}</p>}
           </form>
+          {authConfig.data?.oidc && mode !== "signup" && (
+            <>
+              <div className="my-4 flex items-center gap-3 text-xs text-stone-400">
+                <span className="h-px flex-1 bg-stone-200" />
+                or
+                <span className="h-px flex-1 bg-stone-200" />
+              </div>
+              <a
+                href="/auth/oidc/login"
+                className="flex w-full items-center justify-center rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-stone-800 transition hover:bg-stone-50"
+              >
+                Sign in with SSO
+              </a>
+            </>
+          )}
           <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-xs">
             {mode === "workspace" ? (
               <button onClick={() => setMode("signup")} className="text-[#b5563a] hover:underline">

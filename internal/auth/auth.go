@@ -123,6 +123,27 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, db
 	return token, op, nil
 }
 
+// SSOLogin issues a session for an operator identified by a verified SSO email,
+// with no password. ErrUnauthenticated when no operator has that email.
+func (s *Service) SSOLogin(ctx context.Context, email string) (string, dbgen.Operator, error) {
+	op, err := s.q.GetOperatorByEmail(ctx, email)
+	if err != nil {
+		return "", dbgen.Operator{}, ErrUnauthenticated
+	}
+	token, hash, err := newToken()
+	if err != nil {
+		return "", dbgen.Operator{}, err
+	}
+	if err := s.q.CreateSession(ctx, dbgen.CreateSessionParams{
+		TokenHash:  hash,
+		OperatorID: op.ID,
+		ExpiresAt:  pgtype.Timestamptz{Time: time.Now().Add(SessionTTL), Valid: true},
+	}); err != nil {
+		return "", dbgen.Operator{}, fmt.Errorf("create session: %w", err)
+	}
+	return token, op, nil
+}
+
 // Authenticate resolves a session token to its operator.
 func (s *Service) Authenticate(ctx context.Context, token string) (dbgen.Operator, error) {
 	if token == "" {

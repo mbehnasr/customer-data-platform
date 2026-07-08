@@ -32,6 +32,19 @@ const postJSON = <T,>(url: string, v: unknown) =>
     body: JSON.stringify(v),
   });
 
+// Public auth config (does the deployment offer SSO?). Cached; never fails hard.
+export function useAuthConfig() {
+  return useQuery<{ oidc: boolean }>({
+    queryKey: ["auth-config"],
+    queryFn: async () => {
+      const res = await fetch("/auth/config");
+      if (!res.ok) return { oidc: false };
+      return (await res.json()) as { oidc: boolean };
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
 // null = not logged in (the query succeeds so it doesn't retry-loop on 401).
 export function useMe() {
   return useQuery<Me | null>({

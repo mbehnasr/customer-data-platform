@@ -444,3 +444,13 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T14:36:48Z — `cmd/controlplane/main.go`
 - 2026-07-08T14:37:47Z — `internal/auth/ratelimit.go`
 - 2026-07-08T14:38:32Z — `internal/auth/ratelimit_test.go`
+- 2026-07-08T14:40:29Z — `internal/auth/auth.go`
+- 2026-07-08T14:40:33Z — `internal/auth/tenant.go`
+- 2026-07-08T14:41:06Z — `internal/auth/oidc.go`
+- 2026-07-08T14:41:29Z — `cmd/controlplane/main.go`
+- 2026-07-08T14:41:45Z — `internal/auth/guard.go`
+- 2026-07-08T14:43:40Z — `web/src/lib/auth.ts`
+- 2026-07-08T14:44:22Z — `web/src/app/page.tsx`
+- 2026-07-08T14:44:23Z — `web/src/app/page.tsx`
+- 2026-07-08T14:44:47Z — `web/src/app/page.tsx`
+- 2026-07-08T14:46:54Z — `deploy/helm/cdp/values.yaml`

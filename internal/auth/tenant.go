@@ -175,6 +175,27 @@ func (s *TenantService) Login(ctx context.Context, email, password string) (stri
 	return token, u, nil
 }
 
+// SSOLogin issues a session for a tenant user identified by a verified SSO
+// email, with no password. ErrUnauthenticated when no tenant user has that email.
+func (s *TenantService) SSOLogin(ctx context.Context, email string) (string, dbgen.TenantUser, error) {
+	u, err := s.q.GetTenantUserByEmail(ctx, email)
+	if err != nil {
+		return "", dbgen.TenantUser{}, ErrUnauthenticated
+	}
+	token, hash, err := newToken()
+	if err != nil {
+		return "", dbgen.TenantUser{}, err
+	}
+	if err := s.q.CreateTenantSession(ctx, dbgen.CreateTenantSessionParams{
+		TokenHash:    hash,
+		TenantUserID: u.ID,
+		ExpiresAt:    pgtype.Timestamptz{Time: time.Now().Add(SessionTTL), Valid: true},
+	}); err != nil {
+		return "", dbgen.TenantUser{}, fmt.Errorf("create session: %w", err)
+	}
+	return token, u, nil
+}
+
 // Authenticate resolves a tenant session token to its user.
 func (s *TenantService) Authenticate(ctx context.Context, token string) (dbgen.TenantUser, error) {
 	if token == "" {
