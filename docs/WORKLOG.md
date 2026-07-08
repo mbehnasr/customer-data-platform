@@ -455,3 +455,10 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T14:44:47Z — `web/src/app/page.tsx`
 - 2026-07-08T14:46:54Z — `deploy/helm/cdp/values.yaml`
 - 2026-07-08T14:55:58Z — `docs/ROADMAP.md`
+- 2026-07-08T14:57:45Z — `load/k6-ingest.js`
+- 2026-07-08T14:57:52Z — `load/README.md`
+- 2026-07-08T15:12:23Z — `deploy/helm/cdp/values.yaml`
+- 2026-07-08T15:12:39Z — `deploy/helm/cdp/templates/hpa.yaml`
+- 2026-07-08T15:12:41Z — `deploy/helm/cdp/templates/pdb.yaml`
+- 2026-07-08T15:14:42Z — `docs/customer/SOLUTION_DESIGN.md`
+- 2026-07-08T15:15:31Z — `docs/ROADMAP.md`

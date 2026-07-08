@@ -49,6 +49,20 @@ gateway:
   replicas: 1
   port: 8080
   corsOrigins: "*"
+  # Horizontal autoscaling on CPU. The gateway is stateless (~940 events/sec per
+  # replica at 1 vCPU — see docs/customer/SOLUTION_DESIGN.md §13), so it scales
+  # out linearly with ingest load.
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+# PodDisruptionBudgets keep at least one replica of each service up during
+# voluntary disruptions (node drains, rolling upgrades). Enable in production.
+pdb:
+  enabled: false
+  minAvailable: 1
 
 controlplane:
   enabled: true

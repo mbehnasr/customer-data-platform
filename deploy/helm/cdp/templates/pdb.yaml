@@ -1,0 +1,19 @@
+{{- if .Values.pdb.enabled }}
+{{- range $svc := list "gateway" "controlplane" "processor" "worker" }}
+{{- if (index $.Values $svc).enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $svc }}
+  labels:
+    app: {{ $svc }}
+    app.kubernetes.io/part-of: cdp
+spec:
+  minAvailable: {{ $.Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app: {{ $svc }}
+{{- end }}
+{{- end }}
+{{- end }}

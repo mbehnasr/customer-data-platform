@@ -145,10 +145,18 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   available. Wiring + config endpoint verified; full IdP round-trip is standard
   go-oidc usage. (Auto-provisioning + SAML deferred.)
 
-## Later milestones  ← M9 next
+## M9 — Customer docs + capacity proof
 
-- **M9** — customer solution-design doc (13-section) + k6 load test → measured
-  TPS/capacity + HPA/PodDisruptionBudgets in the Helm chart.
+- ✅ **Solution-design doc** — `docs/customer/SOLUTION_DESIGN.md`, the full 13-section
+  package (executive summary → capacity) with Mermaid architecture / network / DFD
+  diagrams.
+- ✅ **Measured capacity** — `load/` k6 script + a load run: **~940 events/sec per
+  gateway replica** (1 vCPU, p95 96 ms), scaling linearly; §13 uses measured numbers.
+- ✅ **HA config** — gateway HPA (CPU) + PodDisruptionBudgets in the Helm chart
+  (opt-in via values).
+
+## Later milestones  ← M10 next
+
 - **M10** — on-prem packaging + ed25519 feature licensing + release CI (incl. CI e2e).
 - **M11** — Android (Kotlin) / iOS (Swift) / Flutter SDKs from the proto contracts + REST API doc.
 - **M12** — MCP server exposing segments/campaigns/analytics as tools for marketing teams.
