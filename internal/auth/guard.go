@@ -13,11 +13,41 @@ import (
 type Guard struct {
 	operators *Service
 	tenants   *TenantService
+	limiter   Limiter // per-IP limiter for login/signup; nil disables limiting
 }
 
 // NewGuard combines the operator and tenant services.
 func NewGuard(operators *Service, tenants *TenantService) *Guard {
 	return &Guard{operators: operators, tenants: tenants}
+}
+
+// WithLimiter enables per-IP rate limiting on the credential endpoints.
+func (g *Guard) WithLimiter(l Limiter) *Guard {
+	g.limiter = l
+	return g
+}
+
+// rateLimited reports whether the request exceeds the login/signup budget,
+// writing a 429 when it does.
+func (g *Guard) rateLimited(w http.ResponseWriter, r *http.Request) bool {
+	if g.limiter == nil {
+		return false
+	}
+	if g.limiter.Allow(r.Context(), clientIP(r)) {
+		return false
+	}
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts — try again shortly"})
+	return true
+}
+
+// RateLimit wraps a handler (e.g. the operator login) with the per-IP limiter.
+func (g *Guard) RateLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if g.rateLimited(w, r) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // principal resolves the request's cookies to a Principal. Operator sessions
@@ -78,6 +108,9 @@ func (g *Guard) SignupHandler() http.Handler {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
 			return
 		}
+		if g.rateLimited(w, r) {
+			return
+		}
 		var body struct {
 			Company  string `json:"company"`
 			Email    string `json:"email"`
@@ -111,6 +144,9 @@ func (g *Guard) TenantLoginHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+			return
+		}
+		if g.rateLimited(w, r) {
 			return
 		}
 		var body struct {

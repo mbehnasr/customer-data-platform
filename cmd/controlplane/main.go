@@ -139,8 +139,23 @@ func run() error {
 	tenantSvc := auth.NewTenantService(pool)
 	authGuard := auth.NewGuard(authSvc, tenantSvc)
 
+	// Rate-limit credential endpoints per client IP: Redis when configured
+	// (multi-replica safe), else an in-memory fallback for single-instance dev.
+	const loginAttempts, loginWindow = 10, time.Minute
+	if redisURL := os.Getenv("REDIS_URL"); redisURL != "" {
+		rdb, rerr := storage.NewRedis(ctx, redisURL)
+		if rerr != nil {
+			return fmt.Errorf("connect redis: %w", rerr)
+		}
+		defer func() { _ = rdb.Close() }()
+		authGuard.WithLimiter(auth.NewRedisLimiter(rdb, loginAttempts, loginWindow))
+	} else {
+		slog.Warn("REDIS_URL not set; using in-memory login rate limiter (single instance only)")
+		authGuard.WithLimiter(auth.NewMemoryLimiter(loginAttempts, loginWindow))
+	}
+
 	mux := http.NewServeMux()
-	mux.Handle("/auth/login", authSvc.LoginHandler())
+	mux.Handle("/auth/login", authGuard.RateLimit(authSvc.LoginHandler()))
 	mux.Handle("/auth/logout", authSvc.LogoutHandler())
 	mux.Handle("/auth/signup", authGuard.SignupHandler())
 	mux.Handle("/auth/tenant/login", authGuard.TenantLoginHandler())
