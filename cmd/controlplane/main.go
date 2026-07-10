@@ -212,7 +212,7 @@ func run() error {
 		controlplane.LicenseInterceptor(lic),
 		controlplane.AuditInterceptor(pool),
 	)
-	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool), scope)
+	path, handler := adminv1connect.NewAdminServiceHandler(controlplane.NewAdminHandler(pool, lic), scope)
 	mux.Handle(path, guard(handler))
 	segPath, segHandler := segmentv1connect.NewSegmentServiceHandler(
 		controlplane.NewSegmentHandler(pool, evaluator), scope,
