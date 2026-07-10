@@ -6,6 +6,7 @@ import { AnalyticsPanel } from "@/components/panels/AnalyticsPanel";
 import { AuditPanel } from "@/components/panels/AuditPanel";
 import { CampaignsPanel } from "@/components/panels/CampaignsPanel";
 import { ComputedTraitsPanel } from "@/components/panels/ComputedTraitsPanel";
+import { JourneysPanel } from "@/components/panels/JourneysPanel";
 import { LivePanel } from "@/components/panels/LivePanel";
 import { OnboardingWizard } from "@/components/panels/OnboardingWizard";
 import { ProfilesPanel } from "@/components/panels/ProfilesPanel";
@@ -25,6 +26,7 @@ const TABS = [
   "Profiles",
   "Segments",
   "Campaigns",
+  "Journeys",
   "Live",
   "Analytics",
   "Audit",
@@ -258,6 +260,7 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
               )}
               {tab === "Segments" && <SegmentsPanel tenantId={selectedTenant.id} />}
               {tab === "Campaigns" && <CampaignsPanel tenantId={selectedTenant.id} />}
+              {tab === "Journeys" && <JourneysPanel tenantId={selectedTenant.id} />}
               {tab === "Live" && <LivePanel tenantId={selectedTenant.id} />}
               {tab === "Analytics" && <AnalyticsPanel tenantId={selectedTenant.id} />}
               {tab === "Audit" && <AuditPanel tenantId={selectedTenant.id} />}

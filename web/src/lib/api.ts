@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SegmentDefinitionSchema } from "@/gen/cdp/segment/v1/segment_pb";
 
-import { adminClient, analyticsClient, campaignClient, channelClient, segmentClient } from "./connect";
+import { adminClient, analyticsClient, campaignClient, channelClient, journeyClient, segmentClient } from "./connect";
 
 export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
@@ -190,6 +190,55 @@ export function useDeliveries(tenantId: string | undefined) {
     queryFn: () => campaignClient.listDeliveries({ tenantId: tenantId!, limit: 50 }),
     enabled: Boolean(tenantId),
     refetchInterval: 5000, // the worker writes these asynchronously
+  });
+}
+
+export function useJourneys(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["journeys", tenantId],
+    queryFn: () => journeyClient.listJourneys({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+    refetchInterval: 10000, // run counts move as the worker advances runs
+  });
+}
+
+export function useCreateJourney(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: {
+      name: string;
+      segmentId: string;
+      trigger: number;
+      exitOnSegmentExit: boolean;
+      definitionJson: string;
+    }) => journeyClient.createJourney({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["journeys", tenantId] }),
+  });
+}
+
+export function useSetJourneyStatus(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { journeyId: string; status: number }) =>
+      journeyClient.setJourneyStatus({ tenantId, ...v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["journeys", tenantId] }),
+  });
+}
+
+export function useDeleteJourney(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (journeyId: string) => journeyClient.deleteJourney({ tenantId, journeyId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["journeys", tenantId] }),
+  });
+}
+
+export function useJourneyRuns(tenantId: string | undefined, journeyId: string | null) {
+  return useQuery({
+    queryKey: ["journey-runs", tenantId, journeyId],
+    queryFn: () => journeyClient.listJourneyRuns({ tenantId: tenantId!, journeyId: journeyId! }),
+    enabled: Boolean(tenantId && journeyId),
+    refetchInterval: 5000, // the worker advances runs asynchronously
   });
 }
 
