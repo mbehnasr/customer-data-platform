@@ -90,6 +90,19 @@ func run() error {
 
 	engine := worker.NewEngine(dbgen.New(pool), box)
 
+	// Journey wake loop: resumes runs parked on wait nodes when their timer is due.
+	wakeCtx, wakeStop := context.WithCancel(ctx)
+	defer wakeStop()
+	wakeInterval := 30 * time.Second
+	if v := os.Getenv("JOURNEY_WAKE_INTERVAL"); v != "" {
+		d, derr := time.ParseDuration(v)
+		if derr != nil {
+			return fmt.Errorf("parse JOURNEY_WAKE_INTERVAL: %w", derr)
+		}
+		wakeInterval = d
+	}
+	go engine.RunWakeLoop(wakeCtx, wakeInterval)
+
 	brokers := strings.Split(envOr("REDPANDA_BROKERS", "localhost:9092"), ",")
 	topic := envOr("TRANSITIONS_TOPIC", event.TopicSegmentTransitions)
 	group := envOr("WORKER_GROUP", "cdp-worker")

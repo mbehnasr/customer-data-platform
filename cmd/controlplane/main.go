@@ -23,6 +23,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/analytics/v1/analyticsv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1/campaignv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/channel/v1/channelv1connect"
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/journey/v1/journeyv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/segment/v1/segmentv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/analytics"
 	"github.com/mbehnasr/customer-data-platform/internal/auth"
@@ -222,6 +223,10 @@ func run() error {
 		controlplane.NewCampaignHandler(pool), scope,
 	)
 	mux.Handle(campPath, guard(campHandler))
+	jrnPath, jrnHandler := journeyv1connect.NewJourneyServiceHandler(
+		controlplane.NewJourneyHandler(pool), scope,
+	)
+	mux.Handle(jrnPath, guard(jrnHandler))
 	anPath, anHandler := analyticsv1connect.NewAnalyticsServiceHandler(
 		controlplane.NewAnalyticsHandler(analyticsSvc), scope,
 	)

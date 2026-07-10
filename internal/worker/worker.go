@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -33,10 +34,16 @@ type Engine struct {
 
 	cacheTTL time.Duration
 	cache    map[uuid.UUID]campaignEntry
+	jcache   map[uuid.UUID]journeyEntry
 }
 
 type campaignEntry struct {
 	campaigns []dbgen.Campaign
+	fetchedAt time.Time
+}
+
+type journeyEntry struct {
+	journeys  []dbgen.Journey
 	fetchedAt time.Time
 }
 
@@ -53,6 +60,7 @@ func NewEngine(q dbgen.Querier, box *secrets.Box) *Engine {
 		deliveries: deliveries,
 		cacheTTL:   30 * time.Second,
 		cache:      make(map[uuid.UUID]campaignEntry),
+		jcache:     make(map[uuid.UUID]journeyEntry),
 	}
 }
 
@@ -77,6 +85,7 @@ func (e *Engine) Handle(ctx context.Context, t event.Transition) {
 		}
 		e.fire(ctx, c, t)
 	}
+	e.handleJourneys(ctx, segmentID, t)
 }
 
 // fire runs one campaign for one user: cooldown check, render, deliver, record.
@@ -89,7 +98,8 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 		status, detail = "skipped", fmt.Sprintf("cooldown: sent within the last %dh", c.CooldownHours)
 	default:
 		traits := e.loadTraits(ctx, c.TenantID, t.UserID)
-		subject, body, err := e.render(c, t, traits)
+		data := templateData{UserID: t.UserID, Segment: t.SegmentName, Traits: traits}
+		subject, body, err := renderPair(c.Subject, c.Body, data)
 		if err != nil {
 			status, detail = "failed", "render: "+err.Error()
 			break
@@ -98,7 +108,14 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 		if subject != "" {
 			logLine = subject + " | " + body
 		}
-		if err := e.deliver(ctx, c, t, subject, body, traits); err != nil {
+		meta := map[string]any{
+			"campaign": c.Name,
+			"segment":  t.SegmentName,
+			"trigger":  t.Type,
+			"user_id":  t.UserID,
+			"at":       t.At,
+		}
+		if err := e.deliverMessage(ctx, c.TenantID, c.Channel, c.Config, t.UserID, subject, body, traits, meta); err != nil {
 			status, detail = "failed", err.Error()
 		} else {
 			detail = logLine
@@ -107,7 +124,7 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 
 	if _, err := e.q.CreateDelivery(ctx, dbgen.CreateDeliveryParams{
 		TenantID:   c.TenantID,
-		CampaignID: c.ID,
+		CampaignID: pgtype.UUID{Bytes: c.ID, Valid: true},
 		UserID:     t.UserID,
 		Channel:    c.Channel,
 		Status:     status,
@@ -123,7 +140,7 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 // inCooldown reports whether the user got this campaign within the cooldown window.
 func (e *Engine) inCooldown(ctx context.Context, c dbgen.Campaign, userID string) (bool, error) {
 	last, err := e.q.LastSentDelivery(ctx, dbgen.LastSentDeliveryParams{
-		CampaignID: c.ID,
+		CampaignID: pgtype.UUID{Bytes: c.ID, Valid: true},
 		UserID:     userID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -135,10 +152,11 @@ func (e *Engine) inCooldown(ctx context.Context, c dbgen.Campaign, userID string
 	return time.Since(last.Time) < time.Duration(c.CooldownHours)*time.Hour, nil
 }
 
-// templateData is what campaign templates can reference.
+// templateData is what campaign and journey templates can reference.
 type templateData struct {
 	UserID  string
 	Segment string
+	Journey string
 	Traits  map[string]any
 }
 
@@ -154,18 +172,15 @@ func (e *Engine) loadTraits(ctx context.Context, tenantID uuid.UUID, userID stri
 	return traits
 }
 
-// render executes the subject and body templates with the user's profile traits.
-func (e *Engine) render(
-	c dbgen.Campaign, t event.Transition, traits map[string]any,
-) (subject, body string, err error) {
-	data := templateData{UserID: t.UserID, Segment: t.SegmentName, Traits: traits}
-	if c.Subject != "" {
-		subject, err = execTemplate("subject", c.Subject, data)
+// renderPair executes the subject and body templates with the template data.
+func renderPair(subjectTpl, bodyTpl string, data templateData) (subject, body string, err error) {
+	if subjectTpl != "" {
+		subject, err = execTemplate("subject", subjectTpl, data)
 		if err != nil {
 			return "", "", err
 		}
 	}
-	body, err = execTemplate("body", c.Body, data)
+	body, err = execTemplate("body", bodyTpl, data)
 	if err != nil {
 		return "", "", err
 	}
@@ -184,72 +199,68 @@ func execTemplate(name, text string, data templateData) (string, error) {
 	return buf.String(), nil
 }
 
-// deliver sends over the campaign's channel through the tenant's configured
-// provider. Webhook campaigns may carry their own URL (it wins over the default
+// deliverMessage sends one message over a channel through the tenant's
+// configured provider — shared by campaign fires and journey send nodes.
+// Webhook sends may carry their own URL in cfg (it wins over the default
 // provider); messaging channels without a configured provider log-deliver so
 // dev environments stay observable end-to-end.
-func (e *Engine) deliver(
-	ctx context.Context, c dbgen.Campaign, t event.Transition, subject, body string, traits map[string]any,
+func (e *Engine) deliverMessage(
+	ctx context.Context, tenantID uuid.UUID, channel string, cfg []byte,
+	userID, subject, body string, traits, meta map[string]any,
 ) error {
-	meta := map[string]any{
-		"campaign": c.Name,
-		"segment":  t.SegmentName,
-		"trigger":  t.Type,
-		"user_id":  t.UserID,
-		"at":       t.At,
-	}
-
-	switch c.Channel {
+	switch channel {
 	case "webhook":
-		var cfg struct {
+		var c struct {
 			URL string `json:"url"`
 		}
-		_ = json.Unmarshal(c.Config, &cfg)
+		if len(cfg) > 0 {
+			_ = json.Unmarshal(cfg, &c)
+		}
 		var provider channels.Provider
-		if cfg.URL != "" {
-			cfgJSON, _ := json.Marshal(map[string]string{"url": cfg.URL})
+		if c.URL != "" {
+			cfgJSON, _ := json.Marshal(map[string]string{"url": c.URL})
 			p, err := channels.Build("generic_webhook", cfgJSON)
 			if err != nil {
 				return err
 			}
 			provider = p
 		} else {
-			p, ok, err := e.resolveProvider(ctx, c.TenantID, "webhook")
+			p, ok, err := e.resolveProvider(ctx, tenantID, "webhook")
 			if err != nil {
 				return err
 			}
 			if !ok {
-				return errors.New("webhook campaign has no url and no default webhook provider")
+				return errors.New("webhook send has no url and no default webhook provider")
 			}
 			provider = p
 		}
 		return provider.Send(ctx, channels.Message{
-			To: t.UserID, Subject: subject, Body: body, Meta: meta,
+			To: userID, Subject: subject, Body: body, Meta: meta,
 		})
 
 	case "email", "sms", "telegram":
-		provider, ok, err := e.resolveProvider(ctx, c.TenantID, c.Channel)
+		provider, ok, err := e.resolveProvider(ctx, tenantID, channel)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			slog.Info("message delivered (log channel — no provider configured)",
-				"channel", c.Channel, "user", t.UserID, "message", truncate(body, 200))
+				"channel", channel, "user", userID, "message", truncate(body, 200))
 			return nil
 		}
-		trait := channels.RecipientTrait(c.Channel)
+		trait := channels.RecipientTrait(channel)
 		to, _ := traits[trait].(string)
 		if to == "" {
-			return fmt.Errorf("profile has no %q trait to deliver %s to", trait, c.Channel)
+			return fmt.Errorf("profile has no %q trait to deliver %s to", trait, channel)
 		}
 		return provider.Send(ctx, channels.Message{To: to, Subject: subject, Body: body, Meta: meta})
 
 	case "push":
 		slog.Info("message delivered (log channel)",
-			"channel", c.Channel, "user", t.UserID, "message", truncate(body, 200))
+			"channel", channel, "user", userID, "message", truncate(body, 200))
 		return nil
 	default:
-		return fmt.Errorf("unsupported channel %q", c.Channel)
+		return fmt.Errorf("unsupported channel %q", channel)
 	}
 }
 

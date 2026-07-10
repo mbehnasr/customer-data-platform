@@ -14,6 +14,7 @@ import (
 // Services not listed here (Admin, Segment) are OSS-core and always available.
 var serviceFeature = map[string]string{
 	"cdp.campaign.v1.CampaignService":   license.FeatureCampaigns,
+	"cdp.journey.v1.JourneyService":     license.FeatureCampaigns, // journeys are campaign orchestration
 	"cdp.analytics.v1.AnalyticsService": license.FeatureAnalytics,
 }
 

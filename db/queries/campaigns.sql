@@ -20,8 +20,8 @@ WHERE tenant_id = $1 AND id = $2;
 DELETE FROM campaigns WHERE tenant_id = $1 AND id = $2;
 
 -- name: CreateDelivery :one
-INSERT INTO deliveries (tenant_id, campaign_id, user_id, channel, status, detail)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO deliveries (tenant_id, campaign_id, journey_id, user_id, channel, status, detail)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: LastSentDelivery :one
@@ -31,9 +31,10 @@ ORDER BY created_at DESC
 LIMIT 1;
 
 -- name: ListDeliveriesByTenant :many
-SELECT d.*, c.name AS campaign_name
+SELECT d.*, coalesce(c.name, j.name, '')::text AS campaign_name
 FROM deliveries d
-JOIN campaigns c ON c.id = d.campaign_id
+LEFT JOIN campaigns c ON c.id = d.campaign_id
+LEFT JOIN journeys j ON j.id = d.journey_id
 WHERE d.tenant_id = $1
 ORDER BY d.created_at DESC
 LIMIT $2 OFFSET $3;

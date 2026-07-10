@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package cdp.journey.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// JourneyService manages multi-step journeys: a segment transition starts a
+// per-user run through a node graph of send / wait / branch steps. Runs are
+// advanced by the campaign worker — sends go through the tenant's channel
+// providers, waits are timer-resumed, branches test profile traits.
+service JourneyService {
+  rpc CreateJourney(CreateJourneyRequest) returns (CreateJourneyResponse);
+  rpc ListJourneys(ListJourneysRequest) returns (ListJourneysResponse);
+  // SetJourneyStatus pauses or resumes a journey. Paused journeys stop
+  // admitting new users; runs already in flight continue to completion.
+  rpc SetJourneyStatus(SetJourneyStatusRequest) returns (SetJourneyStatusResponse);
+  rpc DeleteJourney(DeleteJourneyRequest) returns (DeleteJourneyResponse);
+  rpc ListJourneyRuns(ListJourneyRunsRequest) returns (ListJourneyRunsResponse);
+}
+
+// Trigger is the segment transition that admits a user into the journey.
+enum Trigger {
+  TRIGGER_UNSPECIFIED = 0;
+  TRIGGER_ON_ENTER = 1;
+  TRIGGER_ON_EXIT = 2;
+}
+
+enum JourneyStatus {
+  JOURNEY_STATUS_UNSPECIFIED = 0;
+  JOURNEY_STATUS_ACTIVE = 1;
+  JOURNEY_STATUS_PAUSED = 2;
+}
+
+message Journey {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string segment_id = 4;
+  Trigger trigger = 5;
+  // When true, a user leaving the trigger segment exits their live run early.
+  bool exit_on_segment_exit = 6;
+  // Node graph, validated server-side:
+  //   {"start":"n1","nodes":{"n1":{"type":"send","channel":"email","subject":"…",
+  //    "body":"…","next":"n2"},"n2":{"type":"wait","minutes":2880,"next":"n3"},
+  //    "n3":{"type":"branch","trait":"total_spend","op":"gte","value":100,
+  //    "then":"n4","else":"n5"}}}
+  string definition_json = 7;
+  JourneyStatus status = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // Run counts by state: running | waiting | done | exited | failed.
+  map<string, uint32> run_counts = 10;
+}
+
+// JourneyRun is one user's passage through a journey.
+message JourneyRun {
+  string id = 1;
+  string journey_id = 2;
+  string user_id = 3;
+  // Node the run is at (waiting) or last executed (terminal states).
+  string node_id = 4;
+  string state = 5; // running | waiting | done | exited | failed
+  google.protobuf.Timestamp wake_at = 6; // set while waiting
+  string detail = 7; // failure reason or exit note
+  google.protobuf.Timestamp entered_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message CreateJourneyRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string segment_id = 3;
+  Trigger trigger = 4;
+  bool exit_on_segment_exit = 5;
+  string definition_json = 6;
+}
+message CreateJourneyResponse {
+  Journey journey = 1;
+}
+
+message ListJourneysRequest {
+  string tenant_id = 1;
+}
+message ListJourneysResponse {
+  repeated Journey journeys = 1;
+}
+
+message SetJourneyStatusRequest {
+  string tenant_id = 1;
+  string journey_id = 2;
+  JourneyStatus status = 3;
+}
+message SetJourneyStatusResponse {}
+
+message DeleteJourneyRequest {
+  string tenant_id = 1;
+  string journey_id = 2;
+}
+message DeleteJourneyResponse {}
+
+message ListJourneyRunsRequest {
+  string tenant_id = 1;
+  string journey_id = 2;
+  uint32 limit = 3; // defaults to 50, capped at 200
+}
+message ListJourneyRunsResponse {
+  repeated JourneyRun runs = 1;
+}
