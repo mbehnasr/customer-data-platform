@@ -174,6 +174,20 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 - ✅ **REST API doc** — `docs/customer/API.md`, the normative HTTP ingestion
   contract for any platform.
 
-## Later milestones  ← M12 next
+## M12 — MCP server
 
-- **M12** — MCP server exposing segments/campaigns/analytics as tools for marketing teams.
+- ✅ **`cmd/mcp`** — Model Context Protocol server (official Go SDK, stdio) exposing
+  ten tools: list/create/evaluate segments, list profiles, list/create/pause
+  campaigns, deliveries, funnel, retention. Tools reuse the internal packages
+  directly (no HTTP hop).
+- ✅ **Per-tenant tokens** — `mcp_tokens` (hashed at rest); every tool is scoped to
+  the token's workspace — tenant is never a tool argument. MCP is a licensed
+  feature (refuses to start unlicensed). Verified live: tools/list + reads +
+  create_segment against the k3d data, both license paths exercised.
+- ✅ **Guide** — `docs/customer/MCP.md` (.mcp.json setup + marketing-team prompts).
+- ⬜ Console UI for minting/rotating MCP tokens (currently operator SQL/CLI).
+
+## Later milestones
+
+*(All planned milestones M1–M12 are delivered. Next: M7.2b console dark mode +
+panel split, MCP token management UI, SAML, journeys/A-B testing, billing.)*

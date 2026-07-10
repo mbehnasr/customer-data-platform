@@ -488,3 +488,12 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T15:55:43Z — `sdk/flutter/pubspec.yaml`
 - 2026-07-08T15:55:45Z — `sdk/flutter/README.md`
 - 2026-07-08T15:56:58Z — `docs/ROADMAP.md`
+- 2026-07-08T15:59:55Z — `db/migrations/00010_mcp_tokens.sql`
+- 2026-07-08T15:59:57Z — `db/queries/mcp_tokens.sql`
+- 2026-07-08T16:02:47Z — `internal/mcp/server.go`
+- 2026-07-08T16:03:03Z — `internal/mcp/token.go`
+- 2026-07-08T16:03:28Z — `cmd/mcp/main.go`
+- 2026-07-08T16:12:42Z — `cmd/mcp/main.go`
+- 2026-07-08T16:12:44Z — `cmd/mcp/main.go`
+- 2026-07-10T10:19:49Z — `docs/customer/MCP.md`
+- 2026-07-10T10:20:09Z — `docs/ROADMAP.md`
