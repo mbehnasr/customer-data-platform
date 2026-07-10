@@ -2,8 +2,18 @@
 
 import { useState } from "react";
 
-import { Badge, Button, Card, Input } from "@/components/ui";
-import { useCreateProvider, useDeleteProvider, useProviders, useTestProvider } from "@/lib/api";
+import { timestampDate } from "@bufbuild/protobuf/wkt";
+
+import { Badge, Button, Card, EmptyState, Input, SkeletonRows, Spinner, useToast } from "@/components/ui";
+import {
+  useCreateMcpToken,
+  useCreateProvider,
+  useDeleteMcpToken,
+  useDeleteProvider,
+  useMcpTokens,
+  useProviders,
+  useTestProvider,
+} from "@/lib/api";
 
 // Per-kind credential fields; values become the write-only config_json.
 const KINDS: Record<
@@ -112,7 +122,103 @@ export function SettingsPanel({ tenantId }: { tenantId: string }) {
         </ul>
       </Card>
       <ProviderBuilder tenantId={tenantId} />
+      <McpTokensCard tenantId={tenantId} />
     </div>
+  );
+}
+
+// McpTokensCard mints and revokes workspace-scoped tokens for connecting an AI
+// assistant (Claude) via MCP. The token value is shown exactly once.
+function McpTokensCard({ tenantId }: { tenantId: string }) {
+  const tokens = useMcpTokens(tenantId);
+  const create = useCreateMcpToken(tenantId);
+  const remove = useDeleteMcpToken(tenantId);
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [minted, setMinted] = useState<string | null>(null);
+
+  const licenseGated = String(create.error ?? "").includes("not licensed");
+
+  return (
+    <Card title="AI assistant access (MCP)">
+      <p className="mb-4 text-xs text-stone-500">
+        Tokens let your team connect Claude to this workspace via the Model Context Protocol —
+        create segments, launch campaigns, and query analytics by asking. Each token is scoped to
+        this workspace only. See docs/customer/MCP.md for setup.
+      </p>
+      {tokens.isLoading && <SkeletonRows rows={2} />}
+      {tokens.data?.tokens.length === 0 && (
+        <EmptyState>No tokens yet — mint one below to connect an assistant.</EmptyState>
+      )}
+      <ul className="space-y-2.5">
+        {tokens.data?.tokens.map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 p-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="font-medium text-stone-800">{t.name}</span>
+              <span className="text-xs text-stone-400">
+                created {t.createdAt ? timestampDate(t.createdAt).toLocaleDateString() : "—"}
+                {" · "}
+                {t.lastUsedAt
+                  ? `last used ${timestampDate(t.lastUsedAt).toLocaleString()}`
+                  : "never used"}
+              </span>
+            </div>
+            <Button
+              variant="secondary"
+              className="text-red-600"
+              disabled={remove.isPending}
+              onClick={() =>
+                remove.mutate(t.id, { onSuccess: () => toast.push("Token revoked") })
+              }
+            >
+              Revoke
+            </Button>
+          </li>
+        ))}
+      </ul>
+
+      {minted && (
+        <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3">
+          <p className="text-xs font-medium text-amber-800">
+            Copy this token now — it is shown only once.
+          </p>
+          <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 font-mono text-xs text-stone-800">
+            {minted}
+          </code>
+        </div>
+      )}
+
+      <form
+        className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          create.mutate(name.trim(), {
+            onSuccess: (r) => {
+              setMinted(r.token);
+              setName("");
+              toast.push("MCP token minted");
+            },
+            onError: (err) => toast.push(String(err), "error"),
+          });
+        }}
+      >
+        <Input
+          className="flex-1"
+          placeholder="Token name, e.g. marketing-claude"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Button type="submit" variant="secondary" disabled={create.isPending || !name.trim()}>
+          {create.isPending ? <Spinner /> : "Mint token"}
+        </Button>
+      </form>
+      {licenseGated && (
+        <p className="mt-2 text-xs text-stone-500">
+          MCP is a licensed feature — contact your operator to enable it.
+        </p>
+      )}
+    </Card>
   );
 }
 

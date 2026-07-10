@@ -497,3 +497,13 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-08T16:12:44Z — `cmd/mcp/main.go`
 - 2026-07-10T10:19:49Z — `docs/customer/MCP.md`
 - 2026-07-10T10:20:09Z — `docs/ROADMAP.md`
+- 2026-07-10T10:41:09Z — `proto/cdp/admin/v1/admin.proto`
+- 2026-07-10T10:41:47Z — `internal/controlplane/mcp_tokens.go`
+- 2026-07-10T10:42:12Z — `internal/controlplane/admin.go`
+- 2026-07-10T10:42:24Z — `cmd/controlplane/main.go`
+- 2026-07-10T10:44:10Z — `internal/controlplane/admin_integration_test.go`
+- 2026-07-10T10:45:21Z — `web/src/lib/api.ts`
+- 2026-07-10T10:45:59Z — `web/src/components/panels/SettingsPanel.tsx`
+- 2026-07-10T10:46:13Z — `web/src/components/panels/SettingsPanel.tsx`
+- 2026-07-10T10:53:29Z — `docs/customer/MCP.md`
+- 2026-07-10T10:53:33Z — `docs/ROADMAP.md`

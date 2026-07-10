@@ -12,3 +12,6 @@ UPDATE mcp_tokens SET last_used_at = now() WHERE token_hash = $1;
 -- name: ListMcpTokens :many
 SELECT id, name, created_at, last_used_at FROM mcp_tokens
 WHERE tenant_id = $1 ORDER BY created_at;
+
+-- name: DeleteMcpToken :execrows
+DELETE FROM mcp_tokens WHERE tenant_id = $1 AND id = $2;

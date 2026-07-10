@@ -20,6 +20,10 @@ service AdminService {
   rpc DeleteComputedTrait(DeleteComputedTraitRequest) returns (DeleteComputedTraitResponse);
   rpc GetIngestionHealth(GetIngestionHealthRequest) returns (GetIngestionHealthResponse);
   rpc ListAuditLog(ListAuditLogRequest) returns (ListAuditLogResponse);
+  // MCP tokens connect an AI assistant to one workspace (licensed feature).
+  rpc CreateMcpToken(CreateMcpTokenRequest) returns (CreateMcpTokenResponse);
+  rpc ListMcpTokens(ListMcpTokensRequest) returns (ListMcpTokensResponse);
+  rpc DeleteMcpToken(DeleteMcpTokenRequest) returns (DeleteMcpTokenResponse);
 }
 
 message Tenant {
@@ -213,3 +217,34 @@ message ListAuditLogRequest {
 message ListAuditLogResponse {
   repeated AuditEntry entries = 1;
 }
+
+// McpToken is the credential-free view of an MCP access token.
+message McpToken {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp last_used_at = 4;
+}
+
+message CreateMcpTokenRequest {
+  string tenant_id = 1;
+  string name = 2;
+}
+message CreateMcpTokenResponse {
+  McpToken token_info = 1;
+  // The full usable token, returned exactly once.
+  string token = 2;
+}
+
+message ListMcpTokensRequest {
+  string tenant_id = 1;
+}
+message ListMcpTokensResponse {
+  repeated McpToken tokens = 1;
+}
+
+message DeleteMcpTokenRequest {
+  string tenant_id = 1;
+  string token_id = 2;
+}
+message DeleteMcpTokenResponse {}

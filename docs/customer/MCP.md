@@ -16,9 +16,11 @@ report back — scoped to your workspace only.
 - Network access from the machine running the assistant to your Postgres and
   ClickHouse (the MCP server talks to them directly), or run it next to the
   platform and expose it via your MCP-capable gateway.
-- An **MCP token** for your workspace. Tokens are per-tenant: every tool call is
-  automatically scoped to the workspace that owns the token — the tenant is never
-  a tool argument, so a session cannot touch another workspace.
+- An **MCP token** for your workspace, minted in the console under
+  **Settings → AI assistant access (MCP)** (shown once; revoke there any time).
+  Tokens are per-tenant: every tool call is automatically scoped to the workspace
+  that owns the token — the tenant is never a tool argument, so a session cannot
+  touch another workspace.
 
 ## Setup (Claude Code / Claude Desktop)
 

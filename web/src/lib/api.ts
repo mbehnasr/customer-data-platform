@@ -255,6 +255,30 @@ export function useSegmentMembers(tenantId: string | undefined, segmentId: strin
   });
 }
 
+export function useMcpTokens(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["mcp-tokens", tenantId],
+    queryFn: () => adminClient.listMcpTokens({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
+export function useCreateMcpToken(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => adminClient.createMcpToken({ tenantId, name }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens", tenantId] }),
+  });
+}
+
+export function useDeleteMcpToken(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (tokenId: string) => adminClient.deleteMcpToken({ tenantId, tokenId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens", tenantId] }),
+  });
+}
+
 export function useAuditLog(tenantId: string | undefined) {
   return useQuery({
     queryKey: ["audit", tenantId],

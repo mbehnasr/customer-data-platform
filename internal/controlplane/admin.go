@@ -19,20 +19,22 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/apikey"
 	"github.com/mbehnasr/customer-data-platform/internal/auth"
+	"github.com/mbehnasr/customer-data-platform/internal/license"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 )
 
 // AdminHandler implements adminv1connect.AdminServiceHandler.
 type AdminHandler struct {
-	q *dbgen.Queries
+	q   *dbgen.Queries
+	lic *license.License // gates the MCP token RPCs
 }
 
 // compile-time check that AdminHandler satisfies the generated interface.
 var _ adminv1connect.AdminServiceHandler = (*AdminHandler)(nil)
 
 // NewAdminHandler builds the handler over a Postgres connection pool.
-func NewAdminHandler(pool *pgxpool.Pool) *AdminHandler {
-	return &AdminHandler{q: dbgen.New(pool)}
+func NewAdminHandler(pool *pgxpool.Pool, lic *license.License) *AdminHandler {
+	return &AdminHandler{q: dbgen.New(pool), lic: lic}
 }
 
 // CreateTenant creates a new tenant (workspace).

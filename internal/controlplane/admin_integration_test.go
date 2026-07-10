@@ -11,6 +11,7 @@ import (
 
 	adminv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1"
 	"github.com/mbehnasr/customer-data-platform/internal/controlplane"
+	"github.com/mbehnasr/customer-data-platform/internal/license"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 )
 
@@ -28,7 +29,7 @@ func TestAdminFlow(t *testing.T) {
 	}
 	t.Cleanup(pool.Close) // after row cleanups (LIFO), unlike a defer
 
-	h := controlplane.NewAdminHandler(pool)
+	h := controlplane.NewAdminHandler(pool, license.OSSCore())
 
 	slug := "test-" + uuid.NewString()[:8]
 	tenantResp, err := h.CreateTenant(ctx, connect.NewRequest(&adminv1.CreateTenantRequest{

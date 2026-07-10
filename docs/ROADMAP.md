@@ -185,9 +185,12 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   feature (refuses to start unlicensed). Verified live: tools/list + reads +
   create_segment against the k3d data, both license paths exercised.
 - ✅ **Guide** — `docs/customer/MCP.md` (.mcp.json setup + marketing-team prompts).
-- ⬜ Console UI for minting/rotating MCP tokens (currently operator SQL/CLI).
+- ✅ Console UI for minting/revoking MCP tokens — Settings → "AI assistant access
+  (MCP)": one-time reveal, last-used tracking, revoke; RPCs license-gated and
+  covered by tenant-scope/RBAC/audit interceptors. Verified on k3d (mint → use
+  with cdp-mcp → revoke → token dead) + browser flow.
 
 ## Later milestones
 
 *(All planned milestones M1–M12 are delivered. Next: M7.2b console dark mode +
-panel split, MCP token management UI, SAML, journeys/A-B testing, billing.)*
+panel split, SAML, journeys/A-B testing, billing.)*
