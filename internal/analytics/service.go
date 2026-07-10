@@ -186,3 +186,25 @@ func (s *Service) Retention(
 	}
 	return out, nil
 }
+
+// GoalConversions counts how many of the given users emitted the goal event
+// at or after since. Used for per-variant campaign stats; the user list is
+// capped by the caller.
+func (s *Service) GoalConversions(
+	ctx context.Context, tenantID, goalEvent string, users []string, since time.Time,
+) (uint64, error) {
+	if len(users) == 0 || goalEvent == "" {
+		return 0, nil
+	}
+	var out uint64
+	err := s.ch.QueryRow(
+		ctx, `
+		SELECT uniqExact(user_id) FROM events
+		WHERE tenant_id = ? AND name = ? AND user_id IN (?) AND received_at >= ?`,
+		tenantID, goalEvent, users, since,
+	).Scan(&out)
+	if err != nil {
+		return 0, fmt.Errorf("goal conversions: %w", err)
+	}
+	return out, nil
+}

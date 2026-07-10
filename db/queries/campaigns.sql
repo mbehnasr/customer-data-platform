@@ -1,6 +1,6 @@
 -- name: CreateCampaign :one
-INSERT INTO campaigns (tenant_id, name, segment_id, trigger, channel, config, subject, body, cooldown_hours)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO campaigns (tenant_id, name, segment_id, trigger, channel, config, subject, body, cooldown_hours, variants, goal_event)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: ListCampaigns :many
@@ -20,8 +20,8 @@ WHERE tenant_id = $1 AND id = $2;
 DELETE FROM campaigns WHERE tenant_id = $1 AND id = $2;
 
 -- name: CreateDelivery :one
-INSERT INTO deliveries (tenant_id, campaign_id, journey_id, user_id, channel, status, detail)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO deliveries (tenant_id, campaign_id, journey_id, user_id, channel, status, detail, variant)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: LastSentDelivery :one
@@ -29,6 +29,19 @@ SELECT created_at FROM deliveries
 WHERE campaign_id = $1 AND user_id = $2 AND status = 'sent'
 ORDER BY created_at DESC
 LIMIT 1;
+
+-- name: CampaignVariantOutcomes :many
+SELECT variant, status, count(*) AS n
+FROM deliveries
+WHERE campaign_id = $1
+GROUP BY variant, status;
+
+-- name: CampaignVariantRecipients :many
+SELECT variant, user_id, min(created_at)::timestamptz AS first_sent
+FROM deliveries
+WHERE campaign_id = $1 AND status = 'sent'
+GROUP BY variant, user_id
+LIMIT 20000;
 
 -- name: ListDeliveriesByTenant :many
 SELECT d.*, coalesce(c.name, j.name, '')::text AS campaign_name

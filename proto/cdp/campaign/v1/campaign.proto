@@ -14,6 +14,9 @@ service CampaignService {
   rpc SetCampaignStatus(SetCampaignStatusRequest) returns (SetCampaignStatusResponse);
   rpc DeleteCampaign(DeleteCampaignRequest) returns (DeleteCampaignResponse);
   rpc ListDeliveries(ListDeliveriesRequest) returns (ListDeliveriesResponse);
+  // GetCampaignStats reports per-variant delivery outcomes and, when the
+  // campaign has a goal event, conversions measured over the events store.
+  rpc GetCampaignStats(GetCampaignStatsRequest) returns (GetCampaignStatsResponse);
 }
 
 // Trigger is the segment transition that fires the campaign.
@@ -40,6 +43,15 @@ enum CampaignStatus {
   CAMPAIGN_STATUS_PAUSED = 2;
 }
 
+// Variant is one arm of an A/B test. Weights are relative (50/50, 90/10, …);
+// users are assigned deterministically so repeat sends stay consistent.
+message Variant {
+  string name = 1;
+  string subject = 2;
+  string body = 3;
+  uint32 weight = 4;
+}
+
 message Campaign {
   string id = 1;
   string tenant_id = 2;
@@ -54,6 +66,10 @@ message Campaign {
   CampaignStatus status = 10;
   uint32 cooldown_hours = 11; // min gap between sends to the same user
   google.protobuf.Timestamp created_at = 12;
+  // A/B variants; empty = single-message campaign using subject/body above.
+  repeated Variant variants = 13;
+  // Event name counted as a conversion for per-variant stats ("" = none).
+  string goal_event = 14;
 }
 
 message Delivery {
@@ -65,6 +81,7 @@ message Delivery {
   string status = 6; // sent | failed | skipped
   string detail = 7; // rendered message, destination, or error
   google.protobuf.Timestamp created_at = 8;
+  string variant = 9; // A/B variant that went out ("" = single-message)
 }
 
 message CreateCampaignRequest {
@@ -77,6 +94,10 @@ message CreateCampaignRequest {
   string subject = 7;
   string body = 8;
   uint32 cooldown_hours = 9; // 0 = default 24
+  // Optional A/B variants; when set, each variant needs a body and the
+  // top-level subject/body are ignored at delivery time.
+  repeated Variant variants = 10;
+  string goal_event = 11;
 }
 message CreateCampaignResponse {
   Campaign campaign = 1;
@@ -109,4 +130,26 @@ message ListDeliveriesRequest {
 }
 message ListDeliveriesResponse {
   repeated Delivery deliveries = 1;
+}
+
+message GetCampaignStatsRequest {
+  string tenant_id = 1;
+  string campaign_id = 2;
+}
+
+// VariantStats aggregates one variant's outcomes. Conversions count distinct
+// recipients who emitted the goal event after the variant's first send (an
+// approximation: measured from the variant's earliest delivery, not each
+// user's own send time).
+message VariantStats {
+  string name = 1; // "" for single-message campaigns
+  uint32 sent = 2;
+  uint32 failed = 3;
+  uint32 skipped = 4;
+  uint32 conversions = 5;
+}
+
+message GetCampaignStatsResponse {
+  repeated VariantStats variants = 1;
+  string goal_event = 2;
 }

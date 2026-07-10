@@ -284,7 +284,7 @@ func (s *Server) createCampaign(ctx context.Context, _ *mcp.CallToolRequest, in 
 	row, err := s.q.CreateCampaign(ctx, dbgen.CreateCampaignParams{
 		TenantID: s.tenantID, Name: in.Name, SegmentID: segID, Trigger: trigger,
 		Channel: in.Channel, Config: []byte("{}"), Subject: in.Subject, Body: in.Body,
-		CooldownHours: cooldown,
+		CooldownHours: cooldown, Variants: []byte("[]"),
 	})
 	if err != nil {
 		return nil, campaignSummary{}, err

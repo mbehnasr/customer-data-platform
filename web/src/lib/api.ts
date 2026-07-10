@@ -162,8 +162,20 @@ export function useCreateCampaign(tenantId: string) {
       subject: string;
       body: string;
       cooldownHours: number;
+      variants?: { name: string; subject: string; body: string; weight: number }[];
+      goalEvent?: string;
     }) => campaignClient.createCampaign({ tenantId, ...v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["campaigns", tenantId] }),
+  });
+}
+
+export function useCampaignStats(tenantId: string | undefined, campaignId: string | null) {
+  return useQuery({
+    queryKey: ["campaign-stats", tenantId, campaignId],
+    queryFn: () =>
+      campaignClient.getCampaignStats({ tenantId: tenantId!, campaignId: campaignId! }),
+    enabled: Boolean(tenantId && campaignId),
+    refetchInterval: 10000, // deliveries and conversions accrue asynchronously
   });
 }
 

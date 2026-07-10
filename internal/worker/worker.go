@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"text/template"
 	"time"
@@ -88,9 +89,19 @@ func (e *Engine) Handle(ctx context.Context, t event.Transition) {
 	e.handleJourneys(ctx, segmentID, t)
 }
 
-// fire runs one campaign for one user: cooldown check, render, deliver, record.
+// fire runs one campaign for one user: cooldown check, variant assignment,
+// render, deliver, record.
 func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition) {
 	status, detail := "sent", ""
+	subjectTpl, bodyTpl, variantName := c.Subject, c.Body, ""
+	if len(c.Variants) > 0 {
+		var variants []variantDef
+		_ = json.Unmarshal(c.Variants, &variants)
+		if len(variants) > 0 {
+			v := pickVariant(c.ID, t.UserID, variants)
+			subjectTpl, bodyTpl, variantName = v.Subject, v.Body, v.Name
+		}
+	}
 	switch skip, err := e.inCooldown(ctx, c, t.UserID); {
 	case err != nil:
 		status, detail = "failed", "cooldown check: "+err.Error()
@@ -99,7 +110,7 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 	default:
 		traits := e.loadTraits(ctx, c.TenantID, t.UserID)
 		data := templateData{UserID: t.UserID, Segment: t.SegmentName, Traits: traits}
-		subject, body, err := renderPair(c.Subject, c.Body, data)
+		subject, body, err := renderPair(subjectTpl, bodyTpl, data)
 		if err != nil {
 			status, detail = "failed", "render: "+err.Error()
 			break
@@ -129,12 +140,51 @@ func (e *Engine) fire(ctx context.Context, c dbgen.Campaign, t event.Transition)
 		Channel:    c.Channel,
 		Status:     status,
 		Detail:     truncate(detail, 1000),
+		Variant:    variantName,
 	}); err != nil {
 		slog.Error("record delivery", "campaign", c.Name, "user", t.UserID, "err", err)
 	}
 	e.deliveries.Add(ctx, 1, metric.WithAttributes(attribute.String("status", status)))
-	slog.Info("campaign fired",
-		"campaign", c.Name, "user", t.UserID, "trigger", t.Type, "channel", c.Channel, "status", status)
+	slog.Info("campaign fired", "campaign", c.Name, "user", t.UserID,
+		"trigger", t.Type, "channel", c.Channel, "status", status, "variant", variantName)
+}
+
+// variantDef mirrors the campaigns.variants JSON entries.
+type variantDef struct {
+	Name    string `json:"name"`
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+	Weight  int    `json:"weight"`
+}
+
+// pickVariant deterministically assigns a user to a variant: the hash of
+// campaign+user lands in the weight distribution, so the same user always
+// gets the same arm and traffic splits by relative weight.
+func pickVariant(campaignID uuid.UUID, userID string, variants []variantDef) variantDef {
+	weights := make([]int, len(variants))
+	total := 0
+	for i, v := range variants {
+		w := max(v.Weight, 0)
+		weights[i] = w
+		total += w
+	}
+	if total == 0 {
+		for i := range weights {
+			weights[i] = 1
+		}
+		total = len(weights)
+	}
+	h := fnv.New32a()
+	_, _ = h.Write(campaignID[:])
+	_, _ = h.Write([]byte(userID))
+	n := int(h.Sum32() % uint32(total)) //nolint:gosec // total is a small positive int
+	for i, w := range weights {
+		if n < w {
+			return variants[i]
+		}
+		n -= w
+	}
+	return variants[len(variants)-1]
 }
 
 // inCooldown reports whether the user got this campaign within the cooldown window.

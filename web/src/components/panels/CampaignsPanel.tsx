@@ -5,7 +5,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows } from "@/components/ui";
 import { type Campaign, CampaignStatus, Channel, Trigger } from "@/gen/cdp/campaign/v1/campaign_pb";
 import { type Segment } from "@/gen/cdp/segment/v1/segment_pb";
-import { useCampaigns, useCreateCampaign, useDeleteCampaign, useDeliveries, useSegments, useSetCampaignStatus } from "@/lib/api";
+import { useCampaigns, useCampaignStats, useCreateCampaign, useDeleteCampaign, useDeliveries, useSegments, useSetCampaignStatus } from "@/lib/api";
 
 const CHANNEL_LABELS: Record<number, string> = {
   [Channel.WEBHOOK]: "webhook",
@@ -84,7 +84,9 @@ function CampaignRow({
 }) {
   const setStatus = useSetCampaignStatus(tenantId);
   const remove = useDeleteCampaign(tenantId);
+  const [showStats, setShowStats] = useState(false);
   const active = campaign.status === CampaignStatus.ACTIVE;
+  const isAB = campaign.variants.length > 0;
 
   return (
     <li className="rounded-lg border border-line p-3.5">
@@ -95,15 +97,22 @@ function CampaignRow({
             <Badge className={active ? "bg-ok-bg text-ok-fg" : "bg-surface-2 text-ink-2"}>
               {active ? "active" : "paused"}
             </Badge>
+            {isAB && <Badge className="bg-brand-tint text-brand-hover">A/B</Badge>}
           </div>
           <p className="mt-1 text-xs text-ink-3">
             when a user {campaign.trigger === Trigger.ON_ENTER ? "enters" : "exits"}{" "}
             <span className="font-medium text-ink-2">{segmentName}</span> →{" "}
             {CHANNEL_LABELS[campaign.channel]}
             {campaign.cooldownHours > 0 && `, max once per ${campaign.cooldownHours}h`}
+            {isAB &&
+              ` · ${campaign.variants.map((v) => `${v.name} ${v.weight}`).join(" / ")}`}
+            {campaign.goalEvent && ` · goal: ${campaign.goalEvent}`}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button variant="secondary" onClick={() => setShowStats((v) => !v)}>
+            {showStats ? "Hide stats" : "Stats"}
+          </Button>
           <Button
             variant="secondary"
             disabled={setStatus.isPending}
@@ -126,11 +135,67 @@ function CampaignRow({
           </Button>
         </div>
       </div>
-      <p className="mt-2 rounded bg-surface-2 px-2 py-1 text-xs text-ink-2">
-        {campaign.subject && <span className="font-medium">{campaign.subject} — </span>}
-        {campaign.body}
-      </p>
+      {isAB ? (
+        <div className="mt-2 space-y-1">
+          {campaign.variants.map((v) => (
+            <p key={v.name} className="rounded bg-surface-2 px-2 py-1 text-xs text-ink-2">
+              <span className="font-medium">{v.name}: </span>
+              {v.subject && <span className="font-medium">{v.subject} — </span>}
+              {v.body}
+            </p>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 rounded bg-surface-2 px-2 py-1 text-xs text-ink-2">
+          {campaign.subject && <span className="font-medium">{campaign.subject} — </span>}
+          {campaign.body}
+        </p>
+      )}
+      {showStats && <CampaignStats tenantId={tenantId} campaignId={campaign.id} />}
     </li>
+  );
+}
+
+// CampaignStats shows per-variant outcomes; with a goal event, conversions
+// count recipients who performed it after the variant's first send.
+function CampaignStats({ tenantId, campaignId }: { tenantId: string; campaignId: string }) {
+  const stats = useCampaignStats(tenantId, campaignId);
+  if (stats.isLoading) return <SkeletonRows rows={2} />;
+  const variants = stats.data?.variants ?? [];
+  if (variants.length === 0) {
+    return <p className="mt-2 text-xs text-ink-3">No deliveries yet.</p>;
+  }
+  return (
+    <div className="mt-2 overflow-x-auto border-t border-line-2 pt-2">
+      <table className="w-full text-xs tabular-nums">
+        <thead>
+          <tr className="text-left text-ink-4">
+            <th className="py-1 pr-4 font-medium">Variant</th>
+            <th className="py-1 pr-4 font-medium">Sent</th>
+            <th className="py-1 pr-4 font-medium">Failed</th>
+            <th className="py-1 pr-4 font-medium">Skipped</th>
+            {stats.data?.goalEvent && <th className="py-1 pr-4 font-medium">Conversions</th>}
+            {stats.data?.goalEvent && <th className="py-1 font-medium">Rate</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {variants.map((v) => (
+            <tr key={v.name} className="border-t border-line-2 text-ink-2">
+              <td className="py-1 pr-4 font-medium text-ink">{v.name || "—"}</td>
+              <td className="py-1 pr-4">{v.sent}</td>
+              <td className="py-1 pr-4">{v.failed}</td>
+              <td className="py-1 pr-4">{v.skipped}</td>
+              {stats.data?.goalEvent && <td className="py-1 pr-4">{v.conversions}</td>}
+              {stats.data?.goalEvent && (
+                <td className="py-1">
+                  {v.sent > 0 ? `${((v.conversions / v.sent) * 100).toFixed(1)}%` : "—"}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -145,6 +210,11 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [cooldown, setCooldown] = useState(24);
+  const [ab, setAb] = useState(false);
+  const [variants, setVariants] = useState<VariantDraft[]>(defaultVariants);
+  const [goalEvent, setGoalEvent] = useState("");
+
+  const variantsValid = !ab || variants.every((v) => v.body.trim() !== "");
 
   const submit = () =>
     create.mutate(
@@ -154,11 +224,20 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
         trigger,
         channel,
         configJson: channel === Channel.WEBHOOK ? JSON.stringify({ url: webhookUrl.trim() }) : "{}",
-        subject: subject.trim(),
-        body: body.trim(),
+        subject: ab ? "" : subject.trim(),
+        body: ab ? "" : body.trim(),
         cooldownHours: cooldown,
+        variants: ab
+          ? variants.map((v) => ({ ...v, subject: v.subject.trim(), body: v.body.trim() }))
+          : [],
+        goalEvent: goalEvent.trim(),
       },
-      { onSuccess: () => { setName(""); setSubject(""); setBody(""); setWebhookUrl(""); } },
+      {
+        onSuccess: () => {
+          setName(""); setSubject(""); setBody(""); setWebhookUrl("");
+          setAb(false); setVariants(defaultVariants()); setGoalEvent("");
+        },
+      },
     );
 
   return (
@@ -213,18 +292,70 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
             onChange={(e) => setWebhookUrl(e.target.value)}
           />
         )}
-        <Input
-          placeholder="Subject (optional)"
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-        />
-        <textarea
-          placeholder={"Message — templates work: Hi {{.Traits.email}}, welcome to {{.Segment}}!"}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={3}
-          className="w-full rounded-lg border border-line-3 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-4 focus:border-brand focus:ring-2 focus:ring-brand/20"
-        />
+        <label className="flex items-center gap-1.5 text-xs text-ink-2">
+          <input
+            type="checkbox"
+            checked={ab}
+            onChange={(e) => setAb(e.target.checked)}
+            className="accent-brand"
+          />
+          A/B test — split users between message variants
+        </label>
+        {ab ? (
+          <div className="space-y-2">
+            {variants.map((v, i) => (
+              <VariantEditor
+                key={i}
+                variant={v}
+                onChange={(x) => setVariants(variants.map((y, j) => (j === i ? x : y)))}
+                onRemove={
+                  variants.length > 2
+                    ? () => setVariants(variants.filter((_, j) => j !== i))
+                    : undefined
+                }
+              />
+            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              {variants.length < 5 && (
+                <button
+                  onClick={() =>
+                    setVariants([
+                      ...variants,
+                      { name: String.fromCharCode(65 + variants.length), subject: "", body: "", weight: 50 },
+                    ])
+                  }
+                  className="text-xs text-brand-hover hover:underline"
+                >
+                  + variant
+                </button>
+              )}
+              <label className="flex items-center gap-1.5 text-xs text-ink-2">
+                goal event (conversion)
+                <Input
+                  className="max-w-44"
+                  placeholder="e.g. purchase"
+                  value={goalEvent}
+                  onChange={(e) => setGoalEvent(e.target.value)}
+                />
+              </label>
+            </div>
+          </div>
+        ) : (
+          <>
+            <Input
+              placeholder="Subject (optional)"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+            />
+            <textarea
+              placeholder={"Message — templates work: Hi {{.Traits.email}}, welcome to {{.Segment}}!"}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={3}
+              className="w-full rounded-lg border border-line-3 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-4 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+          </>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-t border-line-2 pt-3">
           <label className="flex items-center gap-1.5 text-xs text-ink-2">
             max once per
@@ -244,7 +375,7 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
               create.isPending ||
               !name.trim() ||
               !segmentId ||
-              !body.trim() ||
+              (ab ? !variantsValid : !body.trim()) ||
               (channel === Channel.WEBHOOK && !webhookUrl.trim())
             }
           >
@@ -254,6 +385,64 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
         {create.error && <p className="text-xs text-danger-fg">{String(create.error)}</p>}
       </div>
     </Card>
+  );
+}
+
+type VariantDraft = { name: string; subject: string; body: string; weight: number };
+
+const defaultVariants = (): VariantDraft[] => [
+  { name: "A", subject: "", body: "", weight: 50 },
+  { name: "B", subject: "", body: "", weight: 50 },
+];
+
+function VariantEditor({
+  variant,
+  onChange,
+  onRemove,
+}: {
+  variant: VariantDraft;
+  onChange: (v: VariantDraft) => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <div className="rounded-lg border border-line-2 bg-surface-2/50 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Input
+          className="max-w-20"
+          placeholder="Name"
+          value={variant.name}
+          onChange={(e) => onChange({ ...variant, name: e.target.value })}
+        />
+        <label className="flex items-center gap-1.5 text-xs text-ink-2">
+          weight
+          <Input
+            className="max-w-20"
+            type="number"
+            min={1}
+            value={variant.weight}
+            onChange={(e) => onChange({ ...variant, weight: Number(e.target.value) || 1 })}
+          />
+        </label>
+        <Input
+          className="max-w-72"
+          placeholder="Subject (optional)"
+          value={variant.subject}
+          onChange={(e) => onChange({ ...variant, subject: e.target.value })}
+        />
+        {onRemove && (
+          <button onClick={onRemove} className="ml-auto text-xs text-ink-4 hover:text-danger-fg">
+            Remove
+          </button>
+        )}
+      </div>
+      <textarea
+        placeholder="Variant message body"
+        value={variant.body}
+        onChange={(e) => onChange({ ...variant, body: e.target.value })}
+        rows={2}
+        className="w-full rounded-lg border border-line-3 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-4 focus:border-brand focus:ring-2 focus:ring-brand/20"
+      />
+    </div>
   );
 }
 

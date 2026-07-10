@@ -220,7 +220,7 @@ func run() error {
 	)
 	mux.Handle(segPath, guard(segHandler))
 	campPath, campHandler := campaignv1connect.NewCampaignServiceHandler(
-		controlplane.NewCampaignHandler(pool), scope,
+		controlplane.NewCampaignHandler(pool, analyticsSvc), scope,
 	)
 	mux.Handle(campPath, guard(campHandler))
 	jrnPath, jrnHandler := journeyv1connect.NewJourneyServiceHandler(

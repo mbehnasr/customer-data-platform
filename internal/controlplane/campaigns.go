@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"math"
 	"text/template"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	campaignv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1/campaignv1connect"
+	"github.com/mbehnasr/customer-data-platform/internal/analytics"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 )
 
@@ -54,13 +57,24 @@ var (
 // CampaignHandler implements campaignv1connect.CampaignServiceHandler.
 type CampaignHandler struct {
 	q *dbgen.Queries
+	// an answers goal-conversion queries over ClickHouse; nil (no CH configured)
+	// leaves conversions at zero in campaign stats.
+	an *analytics.Service
 }
 
 var _ campaignv1connect.CampaignServiceHandler = (*CampaignHandler)(nil)
 
 // NewCampaignHandler builds the handler over the control-plane pool.
-func NewCampaignHandler(pool *pgxpool.Pool) *CampaignHandler {
-	return &CampaignHandler{q: dbgen.New(pool)}
+func NewCampaignHandler(pool *pgxpool.Pool, an *analytics.Service) *CampaignHandler {
+	return &CampaignHandler{q: dbgen.New(pool), an: an}
+}
+
+// variantJSON mirrors the campaigns.variants column entries.
+type variantJSON struct {
+	Name    string `json:"name"`
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+	Weight  int    `json:"weight"`
 }
 
 // CreateCampaign stores a campaign bound to a segment trigger. The body template
@@ -77,8 +91,11 @@ func (h *CampaignHandler) CreateCampaign(
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid segment_id: %w", err))
 	}
-	if msg.GetName() == "" || msg.GetBody() == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name and body are required"))
+	if msg.GetName() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("name is required"))
+	}
+	if msg.GetBody() == "" && len(msg.GetVariants()) == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("body is required"))
 	}
 	trigger, ok := triggerToText[msg.GetTrigger()]
 	if !ok {
@@ -90,6 +107,45 @@ func (h *CampaignHandler) CreateCampaign(
 	}
 	if _, err := template.New("body").Parse(msg.GetBody()); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid body template: %w", err))
+	}
+	variantsJSON := []byte("[]")
+	if vs := msg.GetVariants(); len(vs) > 0 {
+		if len(vs) < 2 || len(vs) > 5 {
+			return nil, connect.NewError(connect.CodeInvalidArgument,
+				errors.New("an A/B test needs 2–5 variants"))
+		}
+		out := make([]variantJSON, len(vs))
+		names := map[string]bool{}
+		for i, v := range vs {
+			name := v.GetName()
+			if name == "" {
+				name = string(rune('A' + i))
+			}
+			if names[name] {
+				return nil, connect.NewError(connect.CodeInvalidArgument,
+					fmt.Errorf("duplicate variant name %q", name))
+			}
+			names[name] = true
+			if v.GetBody() == "" {
+				return nil, connect.NewError(connect.CodeInvalidArgument,
+					fmt.Errorf("variant %q needs a body", name))
+			}
+			if _, terr := template.New("body").Parse(v.GetBody()); terr != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument,
+					fmt.Errorf("variant %q: invalid body template: %w", name, terr))
+			}
+			if _, terr := template.New("subject").Parse(v.GetSubject()); terr != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument,
+					fmt.Errorf("variant %q: invalid subject template: %w", name, terr))
+			}
+			out[i] = variantJSON{
+				Name:    name,
+				Subject: v.GetSubject(),
+				Body:    v.GetBody(),
+				Weight:  int(v.GetWeight()),
+			}
+		}
+		variantsJSON, _ = json.Marshal(out)
 	}
 	config := msg.GetConfigJson()
 	if config == "" {
@@ -128,6 +184,8 @@ func (h *CampaignHandler) CreateCampaign(
 		Subject:       msg.GetSubject(),
 		Body:          msg.GetBody(),
 		CooldownHours: int32(cooldown), //nolint:gosec // clamped to <= MaxInt32 above
+		Variants:      variantsJSON,
+		GoalEvent:     msg.GetGoalEvent(),
 	})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("create campaign: %w", err))
@@ -244,6 +302,7 @@ func (h *CampaignHandler) ListDeliveries(
 			Status:       d.Status,
 			Detail:       d.Detail,
 			CreatedAt:    tspb(d.CreatedAt),
+			Variant:      d.Variant,
 		}
 	}
 	return connect.NewResponse(&campaignv1.ListDeliveriesResponse{Deliveries: out}), nil
@@ -263,5 +322,108 @@ func toCampaignPB(c dbgen.Campaign) *campaignv1.Campaign {
 		Status:        textToStatus[c.Status],
 		CooldownHours: safeUint32(c.CooldownHours),
 		CreatedAt:     tspb(c.CreatedAt),
+		Variants:      variantsPB(c.Variants),
+		GoalEvent:     c.GoalEvent,
 	}
+}
+
+func variantsPB(data []byte) []*campaignv1.Variant {
+	var defs []variantJSON
+	if err := json.Unmarshal(data, &defs); err != nil || len(defs) == 0 {
+		return nil
+	}
+	out := make([]*campaignv1.Variant, len(defs))
+	for i, v := range defs {
+		out[i] = &campaignv1.Variant{
+			Name:    v.Name,
+			Subject: v.Subject,
+			Body:    v.Body,
+			Weight:  uint32(max(v.Weight, 0)), //nolint:gosec // non-negative after max
+		}
+	}
+	return out
+}
+
+// GetCampaignStats aggregates delivery outcomes per variant and, when the
+// campaign has a goal event and ClickHouse is available, counts recipients
+// who emitted it after the variant's first send.
+func (h *CampaignHandler) GetCampaignStats(
+	ctx context.Context, req *connect.Request[campaignv1.GetCampaignStatsRequest],
+) (*connect.Response[campaignv1.GetCampaignStatsResponse], error) {
+	tenantID, err := uuid.Parse(req.Msg.GetTenantId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid tenant_id: %w", err))
+	}
+	campaignID, err := uuid.Parse(req.Msg.GetCampaignId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid campaign_id: %w", err))
+	}
+	c, err := h.q.GetCampaign(ctx, dbgen.GetCampaignParams{TenantID: tenantID, ID: campaignID})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("campaign not found"))
+	}
+
+	stats := map[string]*campaignv1.VariantStats{}
+	var order []string
+	get := func(name string) *campaignv1.VariantStats {
+		if s, ok := stats[name]; ok {
+			return s
+		}
+		s := &campaignv1.VariantStats{Name: name}
+		stats[name] = s
+		order = append(order, name)
+		return s
+	}
+	// Seed from the definition so arms with no deliveries still appear.
+	for _, v := range variantsPB(c.Variants) {
+		get(v.GetName())
+	}
+	cid := pgtype.UUID{Bytes: campaignID, Valid: true}
+	outcomes, err := h.q.CampaignVariantOutcomes(ctx, cid)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("variant outcomes: %w", err))
+	}
+	for _, o := range outcomes {
+		s := get(o.Variant)
+		n := safeUint32(int32(min(o.N, math.MaxInt32))) //nolint:gosec // clamped
+		switch o.Status {
+		case "sent":
+			s.Sent = n
+		case "failed":
+			s.Failed = n
+		case "skipped":
+			s.Skipped = n
+		}
+	}
+
+	if c.GoalEvent != "" && h.an != nil {
+		recips, rerr := h.q.CampaignVariantRecipients(ctx, cid)
+		if rerr != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("variant recipients: %w", rerr))
+		}
+		users := map[string][]string{}
+		earliest := map[string]time.Time{}
+		for _, r := range recips {
+			users[r.Variant] = append(users[r.Variant], r.UserID)
+			if t0, ok := earliest[r.Variant]; !ok || r.FirstSent.Time.Before(t0) {
+				earliest[r.Variant] = r.FirstSent.Time
+			}
+		}
+		for name, us := range users {
+			n, cerr := h.an.GoalConversions(ctx, tenantID.String(), c.GoalEvent, us, earliest[name])
+			if cerr != nil {
+				return nil, connect.NewError(connect.CodeInternal, cerr)
+			}
+			get(name).Conversions = uint32(min(n, math.MaxUint32)) //nolint:gosec // clamped
+		}
+	}
+
+	out := make([]*campaignv1.VariantStats, len(order))
+	for i, name := range order {
+		out[i] = stats[name]
+	}
+	return connect.NewResponse(&campaignv1.GetCampaignStatsResponse{
+		Variants:  out,
+		GoalEvent: c.GoalEvent,
+	}), nil
 }
