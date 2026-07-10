@@ -507,3 +507,12 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-10T10:46:13Z — `web/src/components/panels/SettingsPanel.tsx`
 - 2026-07-10T10:53:29Z — `docs/customer/MCP.md`
 - 2026-07-10T10:53:33Z — `docs/ROADMAP.md`
+- 2026-07-10T20:11:52Z — `web/src/app/globals.css`
+- 2026-07-10T20:11:57Z — `web/tailwind.config.ts`
+- 2026-07-10T20:13:08Z — `web/src/components/theme.tsx`
+- 2026-07-10T20:13:40Z — `web/src/app/layout.tsx`
+- 2026-07-10T20:13:43Z — `web/src/app/layout.tsx`
+- 2026-07-10T20:14:12Z — `web/src/app/page.tsx`
+- 2026-07-10T20:14:14Z — `web/src/app/page.tsx`
+- 2026-07-10T20:21:55Z — `web/src/app/page.tsx`
+- 2026-07-10T20:23:59Z — `web/DESIGN.md`

@@ -192,5 +192,9 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
 ## Later milestones
 
-*(All planned milestones M1–M12 are delivered. Next: M7.2b console dark mode +
-panel split, SAML, journeys/A-B testing, billing.)*
+- ✅ **M7.2b** — console dark mode (semantic color tokens + warm-stone dark
+  palette, theme toggle with OS default and flash-free persistence) and the
+  panel-file split (`page.tsx` 1589 → 341 lines; every tab in
+  `components/panels/`). Both themes + all tabs verified in headless Chrome.
+
+*(Remaining: SAML, multi-step journeys / A-B testing, billing.)*

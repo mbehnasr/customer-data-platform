@@ -75,11 +75,17 @@ Reuse these; extend rather than inline styles.
 Single-hue terracotta for magnitude; text in ink colors, never the series color;
 direct labels over legends for ≤4 marks; wide tables in an `overflow-x-auto` wrapper.
 
-## Deferred (M7.2b)
+## Theming (delivered in M7.2b)
 
-- **Dark mode** — migrate hardcoded colors to CSS-variable semantic tokens
-  (`bg-surface`, `text-ink`, `border-line`…), then `data-theme` toggle. Blocked on
-  the token migration below.
-- **Panel split** — move each tab from `app/page.tsx` into `components/panels/*.tsx`
-  (started: `OnboardingWizard`, `SettingsPanel`). Do the color-token migration during
-  the move so dark mode and the split land together.
+- **Semantic tokens** — all colors go through CSS-variable tokens (RGB triplets in
+  `globals.css`, mapped in `tailwind.config.ts` with alpha support): `canvas`,
+  `surface/2/3`, `ink/2/3/4`, `line/2/3`, `brand/hover/tint`, `ok/warn/danger`
+  `bg/fg/line` pairs, `inverse(+ink)` for code blocks. Never use raw `stone-*`,
+  hex, or palette status colors in components — always the tokens.
+- **Dark mode** — a hand-picked warm-stone dark palette per token (not an
+  inversion), switched via `data-theme` on `<html>`. `ThemeToggle` in the header
+  persists to `localStorage("cdp-theme")`; a pre-hydration script in `layout.tsx`
+  applies it flash-free, defaulting to the OS preference.
+- **Panels** — every tab lives in `components/panels/<Name>Panel.tsx`;
+  `app/page.tsx` only holds login, the shell, and tab routing. New tabs get their
+  own panel file.
