@@ -48,7 +48,7 @@ export function OnboardingWizard({
     <Card
       title="Get your first event flowing"
       actions={
-        <button onClick={onDone} className="text-xs text-stone-400 hover:text-stone-600">
+        <button onClick={onDone} className="text-xs text-ink-4 hover:text-ink-2">
           skip for now
         </button>
       }
@@ -57,11 +57,11 @@ export function OnboardingWizard({
         <li>
           <StepLabel n={1} done={Boolean(apiKey)} label="Grab your API key" />
           {apiKey ? (
-            <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
-              <p className="text-xs font-medium text-amber-800">
+            <div className="mt-2 rounded-lg border border-warn-line bg-warn-bg p-3">
+              <p className="text-xs font-medium text-warn-fg">
                 Copy this key now — it is shown only once.
               </p>
-              <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 text-xs text-stone-800">
+              <code className="mt-1.5 block break-all rounded bg-surface px-2 py-1.5 text-xs text-ink">
                 {apiKey}
               </code>
             </div>
@@ -86,14 +86,14 @@ export function OnboardingWizard({
           {apiKey && (
             <div className="mt-2 grid gap-2 lg:grid-cols-2">
               <div>
-                <p className="mb-1 text-xs text-stone-500">In your website:</p>
-                <pre className="overflow-x-auto rounded-lg bg-stone-900 p-3 text-xs leading-relaxed text-stone-100">
+                <p className="mb-1 text-xs text-ink-3">In your website:</p>
+                <pre className="overflow-x-auto rounded-lg bg-inverse p-3 text-xs leading-relaxed text-inverse-ink">
                   {snippet}
                 </pre>
               </div>
               <div>
-                <p className="mb-1 text-xs text-stone-500">Or from a terminal:</p>
-                <pre className="overflow-x-auto rounded-lg bg-stone-900 p-3 text-xs leading-relaxed text-stone-100">
+                <p className="mb-1 text-xs text-ink-3">Or from a terminal:</p>
+                <pre className="overflow-x-auto rounded-lg bg-inverse p-3 text-xs leading-relaxed text-inverse-ink">
                   {curl}
                 </pre>
               </div>
@@ -105,16 +105,16 @@ export function OnboardingWizard({
           <div className="mt-2 flex items-center gap-2.5">
             {gotEvent ? (
               <>
-                <Badge className="bg-green-50 text-green-700">event received 🎉</Badge>
-                <span className="text-sm text-stone-600">
+                <Badge className="bg-ok-bg text-ok-fg">event received 🎉</Badge>
+                <span className="text-sm text-ink-2">
                   Your pipeline is live — profiles and segments build from here.
                 </span>
                 <Button onClick={onDone}>Open my workspace</Button>
               </>
             ) : (
               <>
-                <span className="h-2 w-2 animate-pulse rounded-full bg-[#c96442]" />
-                <span className="text-sm text-stone-500">waiting for your first event…</span>
+                <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
+                <span className="text-sm text-ink-3">waiting for your first event…</span>
               </>
             )}
           </div>
@@ -129,12 +129,12 @@ function StepLabel({ n, done, label }: { n: number; done: boolean; label: string
     <div className="flex items-center gap-2">
       <span
         className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-semibold ${
-          done ? "bg-green-100 text-green-700" : "bg-[#f3e6df] text-[#b5563a]"
+          done ? "bg-ok-bg text-ok-fg" : "bg-brand-tint text-brand-hover"
         }`}
       >
         {done ? "✓" : n}
       </span>
-      <span className="text-sm font-medium text-stone-800">{label}</span>
+      <span className="text-sm font-medium text-ink">{label}</span>
     </div>
   );
 }

@@ -2,10 +2,80 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Semantic color tokens (see web/DESIGN.md). Values are RGB triplets so
+ * Tailwind can apply alpha (rgb(var(--x) / <alpha-value>)). Dark mode is a
+ * deliberate warm-stone palette selected per token — not an automatic
+ * inversion — switched via data-theme on <html>.
+ */
 :root {
   color-scheme: light;
+
+  --canvas: 250 249 245; /* warm off-white page background */
+  --surface: 255 255 255; /* cards, inputs */
+  --surface-2: 245 245 244; /* chips, hover fills */
+  --surface-3: 231 229 228; /* skeletons, deeper fills */
+  --inverse: 28 25 23; /* code blocks */
+  --inverse-ink: 245 245 244;
+
+  --ink: 28 25 23; /* primary text */
+  --ink-2: 87 83 78; /* secondary text */
+  --ink-3: 120 113 108; /* muted text */
+  --ink-4: 168 162 158; /* faint text, placeholders */
+
+  --line: 231 229 228; /* card borders */
+  --line-2: 245 245 244; /* subtle separators */
+  --line-3: 214 211 209; /* input borders */
+
+  --brand: 201 100 66; /* terracotta */
+  --brand-hover: 181 86 58;
+  --brand-tint: 243 230 223;
+
+  --ok-bg: 240 253 244;
+  --ok-fg: 21 128 61;
+  --ok-line: 187 247 208;
+  --warn-bg: 255 251 235;
+  --warn-fg: 146 64 14;
+  --warn-line: 252 211 77;
+  --danger-bg: 254 242 242;
+  --danger-fg: 220 38 38;
+  --danger-line: 254 202 202;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: 22 19 17;
+  --surface: 30 26 23;
+  --surface-2: 40 35 31;
+  --surface-3: 51 45 39;
+  --inverse: 13 11 10;
+  --inverse-ink: 231 229 228;
+
+  --ink: 240 235 228;
+  --ink-2: 196 187 176;
+  --ink-3: 156 146 136;
+  --ink-4: 117 108 99;
+
+  --line: 56 49 42;
+  --line-2: 42 37 31;
+  --line-3: 74 64 56;
+
+  --brand: 201 100 66;
+  --brand-hover: 217 119 87; /* hover lightens on dark */
+  --brand-tint: 58 42 34;
+
+  --ok-bg: 20 42 28;
+  --ok-fg: 111 206 147;
+  --ok-line: 35 92 56;
+  --warn-bg: 51 39 15;
+  --warn-fg: 236 192 106;
+  --warn-line: 107 83 32;
+  --danger-bg: 51 22 22;
+  --danger-fg: 242 139 130;
+  --danger-line: 110 43 43;
 }
 
 ::selection {
-  background: #f3e6df;
+  background: rgb(var(--brand-tint));
 }

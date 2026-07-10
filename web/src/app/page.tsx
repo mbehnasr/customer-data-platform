@@ -38,6 +38,7 @@ import {
 } from "@/lib/api";
 import { OnboardingWizard } from "@/components/panels/OnboardingWizard";
 import { SettingsPanel } from "@/components/panels/SettingsPanel";
+import { ThemeToggle } from "@/components/theme";
 import { type Me, useAuthConfig, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
 
 const TABS = [
@@ -61,7 +62,7 @@ export default function Home() {
   if (me.isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-sm text-stone-400">Loading…</p>
+        <p className="text-sm text-ink-4">Loading…</p>
       </div>
     );
   }
@@ -94,7 +95,7 @@ function LoginScreen({ onSignup }: { onSignup: (apiKey: string | null) => void }
     <div className="flex min-h-screen items-center justify-center px-6">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center justify-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c96442] text-base font-bold text-white">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand text-base font-bold text-white">
             C
           </span>
           <span className="text-lg font-semibold tracking-tight">CDP Console</span>
@@ -147,36 +148,36 @@ function LoginScreen({ onSignup }: { onSignup: (apiKey: string | null) => void }
             >
               {pending ? "Working…" : mode === "signup" ? "Create workspace" : "Sign in"}
             </Button>
-            {err && <p className="text-xs text-red-600">{String(err.message)}</p>}
+            {err && <p className="text-xs text-danger-fg">{String(err.message)}</p>}
           </form>
           {authConfig.data?.oidc && mode !== "signup" && (
             <>
-              <div className="my-4 flex items-center gap-3 text-xs text-stone-400">
-                <span className="h-px flex-1 bg-stone-200" />
+              <div className="my-4 flex items-center gap-3 text-xs text-ink-4">
+                <span className="h-px flex-1 bg-surface-3" />
                 or
-                <span className="h-px flex-1 bg-stone-200" />
+                <span className="h-px flex-1 bg-surface-3" />
               </div>
               <a
                 href="/auth/oidc/login"
-                className="flex w-full items-center justify-center rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-stone-800 transition hover:bg-stone-50"
+                className="flex w-full items-center justify-center rounded-lg border border-line-3 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-surface-2"
               >
                 Sign in with SSO
               </a>
             </>
           )}
-          <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3 text-xs">
+          <div className="mt-4 flex items-center justify-between border-t border-line-2 pt-3 text-xs">
             {mode === "workspace" ? (
-              <button onClick={() => setMode("signup")} className="text-[#b5563a] hover:underline">
+              <button onClick={() => setMode("signup")} className="text-brand-hover hover:underline">
                 Create a workspace
               </button>
             ) : (
-              <button onClick={() => setMode("workspace")} className="text-[#b5563a] hover:underline">
+              <button onClick={() => setMode("workspace")} className="text-brand-hover hover:underline">
                 Sign in to a workspace
               </button>
             )}
             <button
               onClick={() => setMode(mode === "operator" ? "workspace" : "operator")}
-              className="text-stone-400 hover:text-stone-600"
+              className="text-ink-4 hover:text-ink-2"
             >
               {mode === "operator" ? "Workspace login" : "Operator login"}
             </button>
@@ -207,22 +208,23 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
 
   return (
     <>
-      <header className="sticky top-0 z-10 border-b border-stone-200 bg-[#faf9f5]/80 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-line bg-canvas/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#c96442] text-sm font-bold text-white">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">
               C
             </span>
             <span className="font-semibold tracking-tight">CDP Console</span>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             {isTenantUser && (
-              <Badge className="bg-[#f3e6df] text-[#b5563a]">{me.tenantName}</Badge>
+              <Badge className="bg-brand-tint text-brand-hover">{me.tenantName}</Badge>
             )}
-            <span className="text-xs text-stone-500">{me.email}</span>
+            <span className="text-xs text-ink-3">{me.email}</span>
             <button
               onClick={() => logout.mutate()}
-              className="text-xs text-stone-400 underline-offset-2 hover:text-[#b5563a] hover:underline"
+              className="text-xs text-ink-4 underline-offset-2 hover:text-brand-hover hover:underline"
             >
               Sign out
             </button>
@@ -253,15 +255,15 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
           )}
           {selectedTenant ? (
             <>
-              <div className="flex gap-1 rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
+              <div className="flex gap-1 rounded-xl border border-line bg-surface p-1 shadow-sm">
                 {TABS.map((t) => (
                   <button
                     key={t}
                     onClick={() => setTab(t)}
                     className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
                       tab === t
-                        ? "bg-[#f3e6df] text-[#b5563a]"
-                        : "text-stone-600 hover:bg-stone-50"
+                        ? "bg-brand-tint text-brand-hover"
+                        : "text-ink-2 hover:bg-surface-2"
                     }`}
                   >
                     {t}
@@ -286,8 +288,8 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
           ) : (
             <Card>
               <div className="flex flex-col items-center justify-center gap-1 py-10 text-center">
-                <p className="text-sm font-medium text-stone-700">No workspace selected</p>
-                <p className="text-sm text-stone-500">
+                <p className="text-sm font-medium text-ink-2">No workspace selected</p>
+                <p className="text-sm text-ink-3">
                   Pick a workspace on the left, or create one to manage its sources and keys.
                 </p>
               </div>
@@ -315,11 +317,11 @@ function WorkspaceSidebar({
 
   return (
     <aside className="space-y-3">
-      <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-stone-500">
+      <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-ink-3">
         Workspaces
       </h2>
       <nav className="space-y-1">
-        {loading && <p className="px-1 text-sm text-stone-400">Loading…</p>}
+        {loading && <p className="px-1 text-sm text-ink-4">Loading…</p>}
         {tenants.map((t) => {
           const active = selected === t.id;
           return (
@@ -328,19 +330,19 @@ function WorkspaceSidebar({
               onClick={() => onSelect(t.id)}
               className={`w-full rounded-lg px-3 py-2 text-left outline-none transition ${
                 active
-                  ? "bg-[#f3e6df] ring-1 ring-[#c96442]/40"
-                  : "hover:bg-stone-100"
+                  ? "bg-brand-tint ring-1 ring-brand/40"
+                  : "hover:bg-surface-2"
               }`}
             >
-              <div className="text-sm font-medium text-stone-800">{t.name}</div>
-              <div className="text-xs text-stone-500">{t.slug}</div>
+              <div className="text-sm font-medium text-ink">{t.name}</div>
+              <div className="text-xs text-ink-3">{t.slug}</div>
             </button>
           );
         })}
       </nav>
 
       <form
-        className="space-y-2 border-t border-stone-200 pt-3"
+        className="space-y-2 border-t border-line pt-3"
         onSubmit={(e) => {
           e.preventDefault();
           const trimmed = name.trim();
@@ -353,7 +355,7 @@ function WorkspaceSidebar({
         <Button type="submit" disabled={create.isPending} className="w-full">
           {create.isPending ? "Creating…" : "Create workspace"}
         </Button>
-        {create.error && <p className="text-xs text-red-600">{String(create.error)}</p>}
+        {create.error && <p className="text-xs text-danger-fg">{String(create.error)}</p>}
       </form>
     </aside>
   );
@@ -370,7 +372,7 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
       {sources.isLoading && <SkeletonRows rows={2} />}
       <ul className="space-y-2.5">
         {sources.data?.sources.length === 0 && (
-          <li className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          <li className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-3">
             No sources yet — add one below to start ingesting.
           </li>
         )}
@@ -378,7 +380,7 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
       </ul>
 
       <form
-        className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4"
+        className="mt-4 flex flex-wrap gap-2 border-t border-line-2 pt-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -394,7 +396,7 @@ function SourcesPanel({ tenant }: { tenant: Tenant }) {
         <select
           value={kind}
           onChange={(e) => setKind(e.target.value)}
-          className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#c96442] focus:ring-2 focus:ring-[#c96442]/20"
+          className="rounded-lg border border-line-3 bg-surface px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         >
           <option value="web">web</option>
           <option value="ios">ios</option>
@@ -415,11 +417,11 @@ function SourceRow({ source }: { source: Source }) {
   const [secret, setSecret] = useState<string | null>(null);
 
   return (
-    <li className="rounded-lg border border-stone-200 p-3.5">
+    <li className="rounded-lg border border-line p-3.5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="font-medium text-stone-800">{source.name}</span>
-          <Badge className="bg-stone-100 text-stone-600 font-mono">{source.kind}</Badge>
+          <span className="font-medium text-ink">{source.name}</span>
+          <Badge className="bg-surface-2 text-ink-2 font-mono">{source.kind}</Badge>
         </div>
         <Button
           variant="secondary"
@@ -438,11 +440,11 @@ function SourceRow({ source }: { source: Source }) {
         </Button>
       </div>
       {secret && (
-        <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
-          <p className="text-xs font-medium text-amber-800">
+        <div className="mt-3 rounded-lg border border-warn-line bg-warn-bg p-3">
+          <p className="text-xs font-medium text-warn-fg">
             Copy this key now — it is shown only once.
           </p>
-          <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 font-mono text-xs text-stone-800">
+          <code className="mt-1.5 block break-all rounded bg-surface px-2 py-1.5 font-mono text-xs text-ink">
             {secret}
           </code>
         </div>
@@ -462,7 +464,7 @@ function ProfilesPanel({ tenantId }: { tenantId: string }) {
       title="Profiles"
       actions={
         total > 0 ? (
-          <span className="text-xs text-stone-500">
+          <span className="text-xs text-ink-3">
             {offset + 1}–{Math.min(offset + PROFILES_PAGE_SIZE, total)} of {total}
           </span>
         ) : undefined
@@ -470,7 +472,7 @@ function ProfilesPanel({ tenantId }: { tenantId: string }) {
     >
       {profiles.isLoading && <SkeletonRows rows={4} />}
       {profiles.data?.profiles.length === 0 && (
-        <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+        <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-3">
           No profiles yet — they appear when events carry a user id (identify or track).
         </p>
       )}
@@ -486,7 +488,7 @@ function ProfilesPanel({ tenantId }: { tenantId: string }) {
         ))}
       </ul>
       {total > PROFILES_PAGE_SIZE && (
-        <div className="mt-4 flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
+        <div className="mt-4 flex items-center justify-end gap-2 border-t border-line-2 pt-4">
           <Button
             variant="secondary"
             disabled={offset === 0}
@@ -523,17 +525,17 @@ function ProfileRow({
   const lastSeen = profile.lastSeen ? timestampDate(profile.lastSeen).toLocaleString() : "—";
 
   return (
-    <li className="rounded-lg border border-stone-200">
+    <li className="rounded-lg border border-line">
       <button onClick={onToggle} className="w-full p-3.5 text-left outline-none">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f3e6df] text-xs font-semibold text-[#b5563a]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-tint text-xs font-semibold text-brand-hover">
               {profile.userId.slice(0, 2).toUpperCase()}
             </span>
-            <span className="font-medium text-stone-800">{profile.userId}</span>
+            <span className="font-medium text-ink">{profile.userId}</span>
           </div>
-          <div className="flex items-center gap-2.5 text-xs text-stone-500">
-            <Badge className="bg-stone-100 text-stone-600">
+          <div className="flex items-center gap-2.5 text-xs text-ink-3">
+            <Badge className="bg-surface-2 text-ink-2">
               {profile.eventCount.toString()} events
             </Badge>
             <span>last seen {lastSeen}</span>
@@ -542,44 +544,44 @@ function ProfileRow({
         {Object.keys(traits).length > 0 && (
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {Object.entries(traits).map(([k, v]) => (
-              <span key={k} className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
+              <span key={k} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-ink-2">
                 {k}
-                <span className="text-stone-400"> : {formatTrait(v)}</span>
+                <span className="text-ink-4"> : {formatTrait(v)}</span>
               </span>
             ))}
           </div>
         )}
       </button>
       {open && (
-        <div className="border-t border-stone-100 px-3.5 py-3">
-          {detail.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+        <div className="border-t border-line-2 px-3.5 py-3">
+          {detail.isLoading && <p className="text-sm text-ink-4">Loading…</p>}
           {detail.data?.profile && (
             <dl className="space-y-1.5 text-xs">
               <div className="flex gap-2">
-                <dt className="w-28 shrink-0 font-medium text-stone-500">Linked anon ids</dt>
+                <dt className="w-28 shrink-0 font-medium text-ink-3">Linked anon ids</dt>
                 <dd className="flex flex-wrap gap-1.5">
                   {detail.data.profile.anonymousIds.length === 0 && (
-                    <span className="text-stone-400">none</span>
+                    <span className="text-ink-4">none</span>
                   )}
                   {detail.data.profile.anonymousIds.map((a) => (
-                    <code key={a} className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-700">
+                    <code key={a} className="rounded bg-surface-2 px-1.5 py-0.5 text-ink-2">
                       {a}
                     </code>
                   ))}
                 </dd>
               </div>
               <div className="flex gap-2">
-                <dt className="w-28 shrink-0 font-medium text-stone-500">First seen</dt>
-                <dd className="text-stone-700">
+                <dt className="w-28 shrink-0 font-medium text-ink-3">First seen</dt>
+                <dd className="text-ink-2">
                   {detail.data.profile.firstSeen
                     ? timestampDate(detail.data.profile.firstSeen).toLocaleString()
                     : "—"}
                 </dd>
               </div>
               <div className="flex gap-2">
-                <dt className="w-28 shrink-0 font-medium text-stone-500">Profile id</dt>
+                <dt className="w-28 shrink-0 font-medium text-ink-3">Profile id</dt>
                 <dd>
-                  <code className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-700">
+                  <code className="rounded bg-surface-2 px-1.5 py-0.5 text-ink-2">
                     {detail.data.profile.id}
                   </code>
                 </dd>
@@ -607,7 +609,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
         <div className="flex flex-wrap items-center gap-2">
           {steps.map((s, i) => (
             <span key={i} className="flex items-center gap-1">
-              {i > 0 && <span className="text-stone-300">→</span>}
+              {i > 0 && <span className="text-ink-4">→</span>}
               <Input
                 className="max-w-44"
                 list="event-names"
@@ -618,7 +620,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
               {steps.length > 2 && (
                 <button
                   onClick={() => setSteps(steps.filter((_, j) => j !== i))}
-                  className="text-xs text-stone-400 hover:text-red-600"
+                  className="text-xs text-ink-4 hover:text-danger-fg"
                 >
                   ×
                 </button>
@@ -643,7 +645,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
           </Button>
         </div>
 
-        {funnel.error && <p className="mt-3 text-xs text-red-600">{String(funnel.error)}</p>}
+        {funnel.error && <p className="mt-3 text-xs text-danger-fg">{String(funnel.error)}</p>}
         {funnel.data && (
           <div className="mt-5 space-y-3">
             {funnel.data.steps.map((s, i) => {
@@ -652,17 +654,17 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
               return (
                 <div key={i} title={`${s.eventName}: ${users} users`}>
                   <div className="mb-1 flex items-baseline justify-between text-xs">
-                    <span className="font-medium text-stone-700">
+                    <span className="font-medium text-ink-2">
                       {i + 1}. {s.eventName}
                     </span>
-                    <span className="text-stone-500">
+                    <span className="text-ink-3">
                       {users} users
                       {i > 0 && ` · ${(s.conversion * 100).toFixed(0)}% of step 1`}
                     </span>
                   </div>
-                  <div className="h-5 rounded-r bg-stone-100">
+                  <div className="h-5 rounded-r bg-surface-2">
                     <div
-                      className="h-5 rounded-r bg-[#c96442] transition-all"
+                      className="h-5 rounded-r bg-brand transition-all"
                       style={{ width: `${width}%` }}
                     />
                   </div>
@@ -676,7 +678,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
       <Card title="Retention — daily cohorts (first seen → active again)">
         {retention.isLoading && <SkeletonRows rows={3} />}
         {retention.data?.cohorts.length === 0 && (
-          <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-3">
             No cohorts yet — retention fills in as identified users return on later days.
           </p>
         )}
@@ -684,7 +686,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
           <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-0.5 text-xs">
               <thead>
-                <tr className="text-stone-500">
+                <tr className="text-ink-3">
                   <th className="px-2 py-1 text-left font-medium">Cohort</th>
                   <th className="px-2 py-1 text-right font-medium">Users</th>
                   {retention.data.cohorts[0].retained.map((_, d) => (
@@ -699,10 +701,10 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
                   const size = Number(c.size);
                   return (
                     <tr key={String(c.cohortDate?.seconds ?? Math.random())}>
-                      <td className="whitespace-nowrap px-2 py-1 text-stone-700">
+                      <td className="whitespace-nowrap px-2 py-1 text-ink-2">
                         {c.cohortDate ? timestampDate(c.cohortDate).toLocaleDateString() : ""}
                       </td>
-                      <td className="px-2 py-1 text-right text-stone-500">{size}</td>
+                      <td className="px-2 py-1 text-right text-ink-3">{size}</td>
                       {c.retained.map((r, d) => {
                         const users = Number(r);
                         const frac = size > 0 ? users / size : 0;
@@ -710,7 +712,7 @@ function AnalyticsPanel({ tenantId }: { tenantId: string }) {
                           <td
                             key={d}
                             title={`day ${d}: ${users} of ${size} (${(frac * 100).toFixed(0)}%)`}
-                            className="min-w-9 rounded px-1 py-1 text-center text-stone-800"
+                            className="min-w-9 rounded px-1 py-1 text-center text-ink"
                             style={{ backgroundColor: `rgba(201, 100, 66, ${0.75 * frac})` }}
                           >
                             {users > 0 ? users : ""}
@@ -761,31 +763,31 @@ function CampaignsPanel({ tenantId }: { tenantId: string }) {
       <CampaignBuilder tenantId={tenantId} />
       <Card title="Recent deliveries">
         {deliveries.data?.deliveries.length === 0 && (
-          <p className="text-sm text-stone-500">No deliveries yet.</p>
+          <p className="text-sm text-ink-3">No deliveries yet.</p>
         )}
         <ul className="space-y-1.5">
           {deliveries.data?.deliveries.map((d) => (
-            <li key={d.id} className="flex flex-wrap items-baseline gap-2 rounded-lg border border-stone-200 px-3.5 py-2 text-sm">
-              <span className="text-xs tabular-nums text-stone-400">
+            <li key={d.id} className="flex flex-wrap items-baseline gap-2 rounded-lg border border-line px-3.5 py-2 text-sm">
+              <span className="text-xs tabular-nums text-ink-4">
                 {d.createdAt ? timestampDate(d.createdAt).toLocaleTimeString() : ""}
               </span>
               <Badge
                 className={
                   d.status === "sent"
-                    ? "bg-green-50 text-green-700"
+                    ? "bg-ok-bg text-ok-fg"
                     : d.status === "skipped"
-                      ? "bg-stone-100 text-stone-600"
-                      : "bg-red-50 text-red-700"
+                      ? "bg-surface-2 text-ink-2"
+                      : "bg-danger-bg text-danger-fg"
                 }
               >
                 {d.status}
               </Badge>
-              <span className="font-medium text-stone-800">{d.campaignName}</span>
-              <span className="text-xs text-stone-500">
+              <span className="font-medium text-ink">{d.campaignName}</span>
+              <span className="text-xs text-ink-3">
                 → {d.userId} via {CHANNEL_LABELS[d.channel]}
               </span>
               {d.detail && (
-                <span className="w-full truncate text-xs text-stone-500">{d.detail}</span>
+                <span className="w-full truncate text-xs text-ink-3">{d.detail}</span>
               )}
             </li>
           ))}
@@ -809,18 +811,18 @@ function CampaignRow({
   const active = campaign.status === CampaignStatus.ACTIVE;
 
   return (
-    <li className="rounded-lg border border-stone-200 p-3.5">
+    <li className="rounded-lg border border-line p-3.5">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <span className="font-medium text-stone-800">{campaign.name}</span>
-            <Badge className={active ? "bg-green-50 text-green-700" : "bg-stone-100 text-stone-600"}>
+            <span className="font-medium text-ink">{campaign.name}</span>
+            <Badge className={active ? "bg-ok-bg text-ok-fg" : "bg-surface-2 text-ink-2"}>
               {active ? "active" : "paused"}
             </Badge>
           </div>
-          <p className="mt-1 text-xs text-stone-500">
+          <p className="mt-1 text-xs text-ink-3">
             when a user {campaign.trigger === Trigger.ON_ENTER ? "enters" : "exits"}{" "}
-            <span className="font-medium text-stone-700">{segmentName}</span> →{" "}
+            <span className="font-medium text-ink-2">{segmentName}</span> →{" "}
             {CHANNEL_LABELS[campaign.channel]}
             {campaign.cooldownHours > 0 && `, max once per ${campaign.cooldownHours}h`}
           </p>
@@ -840,7 +842,7 @@ function CampaignRow({
           </Button>
           <Button
             variant="secondary"
-            className="text-red-600"
+            className="text-danger-fg"
             disabled={remove.isPending}
             onClick={() => remove.mutate(campaign.id)}
           >
@@ -848,7 +850,7 @@ function CampaignRow({
           </Button>
         </div>
       </div>
-      <p className="mt-2 rounded bg-stone-50 px-2 py-1 text-xs text-stone-600">
+      <p className="mt-2 rounded bg-surface-2 px-2 py-1 text-xs text-ink-2">
         {campaign.subject && <span className="font-medium">{campaign.subject} — </span>}
         {campaign.body}
       </p>
@@ -893,12 +895,12 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <label className="flex items-center gap-1.5 text-xs text-stone-600">
+          <label className="flex items-center gap-1.5 text-xs text-ink-2">
             when a user
             <select
               value={trigger}
               onChange={(e) => setTrigger(Number(e.target.value))}
-              className="rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm outline-none"
+              className="rounded-lg border border-line-3 bg-surface px-2 py-2 text-sm outline-none"
             >
               <option value={Trigger.ON_ENTER}>enters</option>
               <option value={Trigger.ON_EXIT}>exits</option>
@@ -906,7 +908,7 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
             <select
               value={segmentId}
               onChange={(e) => setSegmentId(e.target.value)}
-              className="rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm outline-none"
+              className="rounded-lg border border-line-3 bg-surface px-2 py-2 text-sm outline-none"
             >
               <option value="">select segment…</option>
               {segments.data?.segments.map((s) => (
@@ -919,7 +921,7 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
             <select
               value={channel}
               onChange={(e) => setChannel(Number(e.target.value))}
-              className="rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm outline-none"
+              className="rounded-lg border border-line-3 bg-surface px-2 py-2 text-sm outline-none"
             >
               <option value={Channel.EMAIL}>email</option>
               <option value={Channel.SMS}>sms</option>
@@ -945,10 +947,10 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
           value={body}
           onChange={(e) => setBody(e.target.value)}
           rows={3}
-          className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#c96442] focus:ring-2 focus:ring-[#c96442]/20"
+          className="w-full rounded-lg border border-line-3 bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-4 focus:border-brand focus:ring-2 focus:ring-brand/20"
         />
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
-          <label className="flex items-center gap-1.5 text-xs text-stone-600">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line-2 pt-3">
+          <label className="flex items-center gap-1.5 text-xs text-ink-2">
             max once per
             <Input
               className="max-w-16"
@@ -973,7 +975,7 @@ function CampaignBuilder({ tenantId }: { tenantId: string }) {
             {create.isPending ? "Creating…" : "Create campaign"}
           </Button>
         </div>
-        {create.error && <p className="text-xs text-red-600">{String(create.error)}</p>}
+        {create.error && <p className="text-xs text-danger-fg">{String(create.error)}</p>}
       </div>
     </Card>
   );
@@ -1018,9 +1020,9 @@ function LivePanel({ tenantId }: { tenantId: string }) {
       title="Live events"
       actions={
         <div className="flex items-center gap-2.5">
-          <span className="flex items-center gap-1.5 text-xs text-stone-500">
+          <span className="flex items-center gap-1.5 text-xs text-ink-3">
             <span
-              className={`h-2 w-2 rounded-full ${connected ? "bg-green-500" : "bg-stone-300"}`}
+              className={`h-2 w-2 rounded-full ${connected ? "bg-ok-bg0" : "bg-surface-3"}`}
             />
             {connected ? "streaming" : paused ? "paused" : "connecting…"}
           </span>
@@ -1031,7 +1033,7 @@ function LivePanel({ tenantId }: { tenantId: string }) {
       }
     >
       {events.length === 0 && (
-        <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+        <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-3">
           Waiting for events — anything ingested for this workspace appears here instantly.
         </p>
       )}
@@ -1039,26 +1041,26 @@ function LivePanel({ tenantId }: { tenantId: string }) {
         {events.map((e) => (
           <li
             key={e.event_id}
-            className="flex flex-wrap items-baseline gap-2 rounded-lg border border-stone-200 px-3.5 py-2 text-sm"
+            className="flex flex-wrap items-baseline gap-2 rounded-lg border border-line px-3.5 py-2 text-sm"
           >
-            <span className="text-xs tabular-nums text-stone-400">
+            <span className="text-xs tabular-nums text-ink-4">
               {new Date(e.received_at).toLocaleTimeString()}
             </span>
             <Badge
               className={
                 e.type === "identify"
-                  ? "bg-amber-50 text-amber-800"
-                  : "bg-[#f3e6df] text-[#b5563a]"
+                  ? "bg-warn-bg text-warn-fg"
+                  : "bg-brand-tint text-brand-hover"
               }
             >
               {e.type}
             </Badge>
-            {e.name && <span className="font-medium text-stone-800">{e.name}</span>}
-            <span className="text-xs text-stone-500">
+            {e.name && <span className="font-medium text-ink">{e.name}</span>}
+            <span className="text-xs text-ink-3">
               {e.user_id ? `user ${e.user_id}` : e.anonymous_id ? `anon ${e.anonymous_id}` : ""}
             </span>
             {e.properties && Object.keys(e.properties).length > 0 && (
-              <code className="ml-auto max-w-full overflow-x-auto rounded bg-stone-50 px-1.5 py-0.5 text-xs text-stone-600">
+              <code className="ml-auto max-w-full overflow-x-auto rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-2">
                 {JSON.stringify(e.properties)}
               </code>
             )}
@@ -1088,7 +1090,7 @@ function ComputedTraitsPanel({ tenantId }: { tenantId: string }) {
 
   return (
     <Card title="Computed traits">
-      <p className="mb-3 text-xs text-stone-500">
+      <p className="mb-3 text-xs text-ink-3">
         Rollups over event history, refreshed every minute onto profile traits — segments can
         filter on them like any other trait.
       </p>
@@ -1096,23 +1098,23 @@ function ComputedTraitsPanel({ tenantId }: { tenantId: string }) {
         {traits.data?.computedTraits.map((t) => (
           <li
             key={t.id}
-            className="flex items-center justify-between gap-3 rounded-lg border border-stone-200 px-3.5 py-2.5"
+            className="flex items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5"
           >
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium text-stone-800">{t.name}</span>
-              <span className="text-stone-400">=</span>
-              <Badge className="bg-[#f3e6df] text-[#b5563a]">
+              <span className="font-medium text-ink">{t.name}</span>
+              <span className="text-ink-4">=</span>
+              <Badge className="bg-brand-tint text-brand-hover">
                 {AGG_LABELS[t.aggregation]}
                 {t.aggregation !== TraitAggregation.COUNT && `(${t.property})`}
               </Badge>
-              <span className="text-xs text-stone-500">
+              <span className="text-xs text-ink-3">
                 over {t.eventName}
                 {t.windowDays > 0 ? `, last ${t.windowDays}d` : ""}
               </span>
             </div>
             <button
               onClick={() => remove.mutate(t.id)}
-              className="text-xs text-stone-400 hover:text-red-600"
+              className="text-xs text-ink-4 hover:text-danger-fg"
             >
               remove
             </button>
@@ -1120,7 +1122,7 @@ function ComputedTraitsPanel({ tenantId }: { tenantId: string }) {
         ))}
       </ul>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line-2 pt-4">
         <Input
           className="max-w-36"
           placeholder="trait, e.g. total_spend"
@@ -1130,7 +1132,7 @@ function ComputedTraitsPanel({ tenantId }: { tenantId: string }) {
         <select
           value={aggregation}
           onChange={(e) => setAggregation(Number(e.target.value))}
-          className="rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm outline-none"
+          className="rounded-lg border border-line-3 bg-surface px-2 py-2 text-sm outline-none"
         >
           {[
             TraitAggregation.COUNT,
@@ -1151,7 +1153,7 @@ function ComputedTraitsPanel({ tenantId }: { tenantId: string }) {
             onChange={(e) => setProperty(e.target.value)}
           />
         )}
-        <label className="flex items-center gap-1.5 text-xs text-stone-600">
+        <label className="flex items-center gap-1.5 text-xs text-ink-2">
           over
           <Input
             className="max-w-40"
@@ -1186,7 +1188,7 @@ function ComputedTraitsPanel({ tenantId }: { tenantId: string }) {
           {create.isPending ? "Adding…" : "Add computed trait"}
         </Button>
       </div>
-      {create.error && <p className="mt-2 text-xs text-red-600">{String(create.error)}</p>}
+      {create.error && <p className="mt-2 text-xs text-danger-fg">{String(create.error)}</p>}
     </Card>
   );
 }
@@ -1254,21 +1256,21 @@ function SegmentRow({
     : "never";
 
   return (
-    <li className="rounded-lg border border-stone-200 p-3.5">
+    <li className="rounded-lg border border-line p-3.5">
       <div className="flex items-center justify-between gap-3">
         <button onClick={onToggle} className="min-w-0 flex-1 text-left outline-none">
           <div className="flex items-center gap-2.5">
-            <span className="font-medium text-stone-800">{segment.name}</span>
-            <Badge className="bg-[#f3e6df] text-[#b5563a]">
+            <span className="font-medium text-ink">{segment.name}</span>
+            <Badge className="bg-brand-tint text-brand-hover">
               {segment.memberCount.toString()} members
             </Badge>
           </div>
           {segment.description && (
-            <p className="mt-0.5 text-xs text-stone-500">{segment.description}</p>
+            <p className="mt-0.5 text-xs text-ink-3">{segment.description}</p>
           )}
         </button>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="text-xs text-stone-400">evaluated {evaluated}</span>
+          <span className="text-xs text-ink-4">evaluated {evaluated}</span>
           <Button
             variant="secondary"
             onClick={() =>
@@ -1283,7 +1285,7 @@ function SegmentRow({
           </Button>
           <Button
             variant="secondary"
-            className="text-red-600"
+            className="text-danger-fg"
             onClick={() =>
               remove.mutate(segment.id, { onSuccess: () => toast.push("Segment deleted") })
             }
@@ -1298,16 +1300,16 @@ function SegmentRow({
         {segment.definition?.traitConditions.map((tc, i) => (
           <span
             key={`t${i}`}
-            className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+            className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-ink-2"
           >
             {tc.trait} {OP_LABELS[tc.op]}
-            {tc.op !== TraitOp.EXISTS && <span className="text-stone-400"> {tc.value}</span>}
+            {tc.op !== TraitOp.EXISTS && <span className="text-ink-4"> {tc.value}</span>}
           </span>
         ))}
         {segment.definition?.eventConditions.map((ec, i) => (
           <span
             key={`e${i}`}
-            className="rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-800"
+            className="rounded-md bg-warn-bg px-2 py-0.5 text-xs text-warn-fg"
           >
             {ec.negate ? "did not " : "did "}
             {ec.eventName} ≥{ec.minCount || 1}
@@ -1316,16 +1318,16 @@ function SegmentRow({
         ))}
       </div>
 
-      {evaluate.error && <p className="mt-2 text-xs text-red-600">{String(evaluate.error)}</p>}
+      {evaluate.error && <p className="mt-2 text-xs text-danger-fg">{String(evaluate.error)}</p>}
       {open && (
-        <div className="mt-3 border-t border-stone-100 pt-3">
-          {members.isLoading && <p className="text-sm text-stone-400">Loading members…</p>}
+        <div className="mt-3 border-t border-line-2 pt-3">
+          {members.isLoading && <p className="text-sm text-ink-4">Loading members…</p>}
           {members.data?.userIds.length === 0 && (
-            <p className="text-xs text-stone-500">No members in the last evaluation.</p>
+            <p className="text-xs text-ink-3">No members in the last evaluation.</p>
           )}
           <div className="flex flex-wrap gap-1.5">
             {members.data?.userIds.map((u) => (
-              <code key={u} className="rounded bg-stone-100 px-1.5 py-0.5 text-xs text-stone-700">
+              <code key={u} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-2">
                 {u}
               </code>
             ))}
@@ -1393,7 +1395,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
                 onChange={(e) =>
                   setTraits(patch(traits, i, { op: Number(e.target.value) as TraitOp }))
                 }
-                className="rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm outline-none"
+                className="rounded-lg border border-line-3 bg-surface px-2 py-2 text-sm outline-none"
               >
                 {[
                   TraitOp.EQ,
@@ -1418,7 +1420,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
               )}
               <button
                 onClick={() => setTraits(traits.filter((_, j) => j !== i))}
-                className="text-xs text-stone-400 hover:text-red-600"
+                className="text-xs text-ink-4 hover:text-danger-fg"
               >
                 remove
               </button>
@@ -1426,7 +1428,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
           ))}
           {events.map((ev, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-stone-600">
+              <label className="flex items-center gap-1.5 text-xs text-ink-2">
                 <input
                   type="checkbox"
                   checked={ev.negate}
@@ -1440,7 +1442,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
                 value={ev.eventName}
                 onChange={(e) => setEvents(patch(events, i, { eventName: e.target.value }))}
               />
-              <label className="flex items-center gap-1.5 text-xs text-stone-600">
+              <label className="flex items-center gap-1.5 text-xs text-ink-2">
                 at least
                 <Input
                   className="max-w-16"
@@ -1465,7 +1467,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
               </label>
               <button
                 onClick={() => setEvents(events.filter((_, j) => j !== i))}
-                className="text-xs text-stone-400 hover:text-red-600"
+                className="text-xs text-ink-4 hover:text-danger-fg"
               >
                 remove
               </button>
@@ -1473,7 +1475,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line-2 pt-3">
           <Button
             variant="secondary"
             onClick={() => setTraits([...traits, { trait: "", op: TraitOp.EQ, value: "" }])}
@@ -1496,7 +1498,7 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
             {create.isPending ? "Creating…" : "Create segment"}
           </Button>
         </div>
-        {create.error && <p className="text-xs text-red-600">{String(create.error)}</p>}
+        {create.error && <p className="text-xs text-danger-fg">{String(create.error)}</p>}
       </div>
     </Card>
   );
@@ -1531,17 +1533,17 @@ function AuditPanel({ tenantId }: { tenantId: string }) {
       {audit.data?.entries.length === 0 && (
         <EmptyState>No recorded actions yet — mutations appear here as they happen.</EmptyState>
       )}
-      <ul className="divide-y divide-stone-100">
+      <ul className="divide-y divide-line-2">
         {audit.data?.entries.map((e, i) => (
           <li key={i} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 py-2 text-sm">
-            <span className="w-40 shrink-0 text-xs tabular-nums text-stone-400">
+            <span className="w-40 shrink-0 text-xs tabular-nums text-ink-4">
               {e.at ? timestampDate(e.at).toLocaleString() : ""}
             </span>
-            <Badge className="bg-[#f3e6df] font-mono text-[#b5563a]">{e.action}</Badge>
-            {e.entity && <span className="font-medium text-stone-800">{e.entity}</span>}
-            <span className="ml-auto text-xs text-stone-500">
+            <Badge className="bg-brand-tint font-mono text-brand-hover">{e.action}</Badge>
+            {e.entity && <span className="font-medium text-ink">{e.entity}</span>}
+            <span className="ml-auto text-xs text-ink-3">
               {e.actor}
-              <span className="text-stone-400"> · {e.actorKind === "operator" ? "operator" : "user"}</span>
+              <span className="text-ink-4"> · {e.actorKind === "operator" ? "operator" : "user"}</span>
             </span>
           </li>
         ))}
@@ -1557,26 +1559,26 @@ function SchemasPanel({ tenantId }: { tenantId: string }) {
     <Card title="Event schema catalog">
       {schemas.isLoading && <SkeletonRows rows={4} />}
       {schemas.data?.schemas.length === 0 && (
-        <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+        <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-3">
           No events seen yet — send one through the gateway.
         </p>
       )}
       <ul className="space-y-2.5">
         {schemas.data?.schemas.map((s) => (
-          <li key={s.eventName} className="rounded-lg border border-stone-200 p-3.5">
+          <li key={s.eventName} className="rounded-lg border border-line p-3.5">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-stone-800">{s.eventName}</span>
-              <Badge className="bg-[#f3e6df] text-[#b5563a]">{s.seenCount.toString()} seen</Badge>
+              <span className="font-medium text-ink">{s.eventName}</span>
+              <Badge className="bg-brand-tint text-brand-hover">{s.seenCount.toString()} seen</Badge>
             </div>
             {s.properties.length > 0 && (
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {s.properties.map((p) => (
                   <span
                     key={p.name}
-                    className="rounded-md bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
+                    className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-ink-2"
                   >
                     {p.name}
-                    <span className="text-stone-400"> : {p.type}</span>
+                    <span className="text-ink-4"> : {p.type}</span>
                   </span>
                 ))}
               </div>

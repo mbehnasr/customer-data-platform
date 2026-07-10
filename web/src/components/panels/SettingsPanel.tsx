@@ -82,34 +82,34 @@ export function SettingsPanel({ tenantId }: { tenantId: string }) {
   return (
     <div className="space-y-6">
       <Card title="Messaging providers">
-        <p className="mb-4 text-xs text-stone-500">
+        <p className="mb-4 text-xs text-ink-3">
           Campaigns deliver through your own providers. Credentials are encrypted at rest and
           never shown again after saving. The default provider per channel is used unless a
           campaign overrides it.
         </p>
-        {providers.isLoading && <p className="text-sm text-stone-400">Loading…</p>}
+        {providers.isLoading && <p className="text-sm text-ink-4">Loading…</p>}
         {providers.data?.providers.length === 0 && (
-          <p className="rounded-lg border border-dashed border-stone-200 p-4 text-center text-sm text-stone-500">
+          <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-ink-3">
             No providers yet — without one, email/SMS/Telegram campaigns only log their messages.
           </p>
         )}
         <ul className="space-y-2.5">
           {providers.data?.providers.map((p) => (
-            <li key={p.id} className="rounded-lg border border-stone-200 p-3.5">
+            <li key={p.id} className="rounded-lg border border-line p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="font-medium text-stone-800">{p.name}</span>
-                  <Badge className="bg-[#f3e6df] text-[#b5563a]">{p.channel}</Badge>
-                  <Badge className="bg-stone-100 text-stone-600">
+                  <span className="font-medium text-ink">{p.name}</span>
+                  <Badge className="bg-brand-tint text-brand-hover">{p.channel}</Badge>
+                  <Badge className="bg-surface-2 text-ink-2">
                     {KINDS[p.kind]?.label ?? p.kind}
                   </Badge>
-                  {p.isDefault && <Badge className="bg-green-50 text-green-700">default</Badge>}
+                  {p.isDefault && <Badge className="bg-ok-bg text-ok-fg">default</Badge>}
                 </div>
                 <div className="flex items-center gap-2">
                   <TestButton tenantId={tenantId} providerId={p.id} channel={p.channel} />
                   <Button
                     variant="secondary"
-                    className="text-red-600"
+                    className="text-danger-fg"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(p.id)}
                   >
@@ -141,7 +141,7 @@ function McpTokensCard({ tenantId }: { tenantId: string }) {
 
   return (
     <Card title="AI assistant access (MCP)">
-      <p className="mb-4 text-xs text-stone-500">
+      <p className="mb-4 text-xs text-ink-3">
         Tokens let your team connect Claude to this workspace via the Model Context Protocol —
         create segments, launch campaigns, and query analytics by asking. Each token is scoped to
         this workspace only. See docs/customer/MCP.md for setup.
@@ -152,10 +152,10 @@ function McpTokensCard({ tenantId }: { tenantId: string }) {
       )}
       <ul className="space-y-2.5">
         {tokens.data?.tokens.map((t) => (
-          <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 p-3.5">
+          <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3.5">
             <div className="flex items-center gap-2.5">
-              <span className="font-medium text-stone-800">{t.name}</span>
-              <span className="text-xs text-stone-400">
+              <span className="font-medium text-ink">{t.name}</span>
+              <span className="text-xs text-ink-4">
                 created {t.createdAt ? timestampDate(t.createdAt).toLocaleDateString() : "—"}
                 {" · "}
                 {t.lastUsedAt
@@ -165,7 +165,7 @@ function McpTokensCard({ tenantId }: { tenantId: string }) {
             </div>
             <Button
               variant="secondary"
-              className="text-red-600"
+              className="text-danger-fg"
               disabled={remove.isPending}
               onClick={() =>
                 remove.mutate(t.id, { onSuccess: () => toast.push("Token revoked") })
@@ -178,18 +178,18 @@ function McpTokensCard({ tenantId }: { tenantId: string }) {
       </ul>
 
       {minted && (
-        <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3">
-          <p className="text-xs font-medium text-amber-800">
+        <div className="mt-4 rounded-lg border border-warn-line bg-warn-bg p-3">
+          <p className="text-xs font-medium text-warn-fg">
             Copy this token now — it is shown only once.
           </p>
-          <code className="mt-1.5 block break-all rounded bg-white px-2 py-1.5 font-mono text-xs text-stone-800">
+          <code className="mt-1.5 block break-all rounded bg-surface px-2 py-1.5 font-mono text-xs text-ink">
             {minted}
           </code>
         </div>
       )}
 
       <form
-        className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4"
+        className="mt-4 flex flex-wrap gap-2 border-t border-line-2 pt-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -214,7 +214,7 @@ function McpTokensCard({ tenantId }: { tenantId: string }) {
         </Button>
       </form>
       {licenseGated && (
-        <p className="mt-2 text-xs text-stone-500">
+        <p className="mt-2 text-xs text-ink-3">
           MCP is a licensed feature — contact your operator to enable it.
         </p>
       )}
@@ -254,13 +254,13 @@ function TestButton({
       </Button>
       {test.data &&
         (test.data.ok ? (
-          <Badge className="bg-green-50 text-green-700">delivered</Badge>
+          <Badge className="bg-ok-bg text-ok-fg">delivered</Badge>
         ) : (
-          <span className="max-w-56 truncate text-xs text-red-600" title={test.data.detail}>
+          <span className="max-w-56 truncate text-xs text-danger-fg" title={test.data.detail}>
             {test.data.detail}
           </span>
         ))}
-      {test.error && <span className="text-xs text-red-600">{String(test.error)}</span>}
+      {test.error && <span className="text-xs text-danger-fg">{String(test.error)}</span>}
     </span>
   );
 }
@@ -299,7 +299,7 @@ function ProviderBuilder({ tenantId }: { tenantId: string }) {
           <select
             value={kind}
             onChange={(e) => { setKind(e.target.value); setFields({}); }}
-            className="rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm outline-none"
+            className="rounded-lg border border-line-3 bg-surface px-2 py-2 text-sm outline-none"
           >
             {Object.entries(KINDS).map(([k, s]) => (
               <option key={k} value={k}>
@@ -313,7 +313,7 @@ function ProviderBuilder({ tenantId }: { tenantId: string }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <label className="flex items-center gap-1.5 text-xs text-stone-600">
+          <label className="flex items-center gap-1.5 text-xs text-ink-2">
             <input
               type="checkbox"
               checked={isDefault}
@@ -334,12 +334,12 @@ function ProviderBuilder({ tenantId }: { tenantId: string }) {
             />
           ))}
         </div>
-        <div className="flex items-center justify-end border-t border-stone-100 pt-3">
+        <div className="flex items-center justify-end border-t border-line-2 pt-3">
           <Button onClick={submit} disabled={create.isPending || !name.trim()}>
             {create.isPending ? "Saving…" : "Save provider"}
           </Button>
         </div>
-        {create.error && <p className="text-xs text-red-600">{String(create.error)}</p>}
+        {create.error && <p className="text-xs text-danger-fg">{String(create.error)}</p>}
       </div>
     </Card>
   );
