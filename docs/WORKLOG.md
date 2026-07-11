@@ -618,3 +618,17 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-11T17:18:46Z — `docs/architecture/DESIGN_RATIONALE.md`
 - 2026-07-11T17:19:08Z — `docs/architecture/DESIGN_RATIONALE.md`
 - 2026-07-11T17:20:06Z — `docs/marketing/VIDEO_PIPELINE.md`
+- 2026-07-11T17:40:50Z — `internal/auth/oidc.go`
+- 2026-07-11T17:40:51Z — `internal/auth/oidc.go`
+- 2026-07-11T17:40:54Z — `internal/auth/oidc.go`
+- 2026-07-11T17:41:06Z — `internal/auth/oidc.go`
+- 2026-07-11T17:41:09Z — `internal/auth/oidc.go`
+- 2026-07-11T17:41:37Z — `internal/auth/guard.go`
+- 2026-07-11T17:42:12Z — `cmd/controlplane/main.go`
+- 2026-07-11T17:43:09Z — `web/src/lib/auth.ts`
+- 2026-07-11T17:43:15Z — `web/src/app/page.tsx`
+- 2026-07-11T17:44:21Z — `docs/ops/SIZING.md`
+- 2026-07-11T17:45:15Z — `docs/ops/SECURITY_HARDENING.md`
+- 2026-07-11T17:45:52Z — `docs/ops/PLATFORM_SERVICES.md`
+- 2026-07-11T17:46:30Z — `.gitlab-ci.yml`
+- 2026-07-11T17:47:42Z — `internal/auth/oidc.go`

@@ -24,6 +24,9 @@ type OIDCConfig struct {
 	RedirectURL  string // e.g. https://console.example.com/auth/oidc/callback
 	// ConsoleURL is where the browser lands after a successful login.
 	ConsoleURL string
+	// IDPHints are broker identities the login screen may deep-link to via
+	// ?idp= (forwarded as Keycloak's kc_idp_hint), e.g. ["google", "github"].
+	IDPHints []string
 }
 
 // stateCookie carries the CSRF state + nonce between the login redirect and the
@@ -39,6 +42,7 @@ type OIDC struct {
 	operators *Service
 	tenants   *TenantService
 	console   string
+	idpHints  map[string]bool
 }
 
 // NewOIDC discovers the issuer's endpoints and builds the flow.
@@ -62,11 +66,25 @@ func NewOIDC(ctx context.Context, cfg OIDCConfig, operators *Service, tenants *T
 		operators: operators,
 		tenants:   tenants,
 		console:   cfg.ConsoleURL,
+		idpHints:  toSet(cfg.IDPHints),
 	}, nil
 }
 
-// LoginHandler starts the flow: it stores a random state/nonce and redirects to
-// the provider's authorization endpoint.
+func toSet(vals []string) map[string]bool {
+	set := make(map[string]bool, len(vals))
+	for _, v := range vals {
+		if v != "" {
+			set[v] = true
+		}
+	}
+	return set
+}
+
+// LoginHandler starts the flow: it stores a random state/nonce and redirects
+// to the provider's authorization endpoint. An optional ?idp= parameter
+// (allow-listed via OIDCConfig.IDPHints) is forwarded as kc_idp_hint so a
+// Keycloak broker skips its chooser and goes straight to Google/GitHub/… —
+// this powers the login screen's "Continue with Google" buttons.
 func (o *OIDC) LoginHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		state, err := randToken()
@@ -89,7 +107,15 @@ func (o *OIDC) LoginHandler() http.Handler {
 			SameSite: http.SameSiteLaxMode,
 			Secure:   r.TLS != nil,
 		})
-		http.Redirect(w, r, o.oauth.AuthCodeURL(state, oidc.Nonce(nonce)), http.StatusFound)
+		opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce)}
+		if idp := r.URL.Query().Get("idp"); idp != "" && o.idpHints[idp] {
+			opts = append(opts, oauth2.SetAuthURLParam("kc_idp_hint", idp))
+		}
+		// The redirect target is always the configured issuer's auth endpoint;
+		// the only user input is the allow-listed idp value, URL-encoded as a
+		// query parameter — not an open redirect.
+		//nolint:gosec // G710: destination host is fixed by config
+		http.Redirect(w, r, o.oauth.AuthCodeURL(state, opts...), http.StatusFound)
 	})
 }
 

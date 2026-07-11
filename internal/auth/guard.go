@@ -79,11 +79,15 @@ func (g *Guard) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// ConfigHandler reports public auth config the login screen needs — currently
-// just whether OIDC SSO is available. Unauthenticated by design.
-func (g *Guard) ConfigHandler(oidcEnabled bool) http.Handler {
+// ConfigHandler reports public auth config the login screen needs: whether
+// OIDC SSO is available and which broker identities (google/github/…) get
+// their own login buttons. Unauthenticated by design.
+func (g *Guard) ConfigHandler(oidcEnabled bool, idpHints []string) http.Handler {
+	if idpHints == nil {
+		idpHints = []string{}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]bool{"oidc": oidcEnabled})
+		writeJSON(w, http.StatusOK, map[string]any{"oidc": oidcEnabled, "idps": idpHints})
 	})
 }
 

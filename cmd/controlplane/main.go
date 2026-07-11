@@ -182,7 +182,13 @@ func run() error {
 
 	// OIDC SSO (optional): existing operators/tenant users can sign in through an
 	// external IdP. On-prem installs point OIDC_ISSUER at the customer's Keycloak.
+	// OIDC_IDP_HINTS (e.g. "google,github") adds per-broker login buttons that
+	// deep-link through a Keycloak broker via kc_idp_hint.
 	oidcEnabled := false
+	var idpHints []string
+	if v := os.Getenv("OIDC_IDP_HINTS"); v != "" {
+		idpHints = strings.Split(v, ",")
+	}
 	switch issuer := os.Getenv("OIDC_ISSUER"); {
 	case issuer != "" && !lic.Enabled(license.FeatureSSO):
 		slog.Warn("OIDC_ISSUER set but SSO is not licensed; SSO disabled")
@@ -193,6 +199,7 @@ func run() error {
 			ClientSecret: os.Getenv("OIDC_CLIENT_SECRET"),
 			RedirectURL:  os.Getenv("OIDC_REDIRECT_URL"),
 			ConsoleURL:   envOr("CONSOLE_URL", "/"),
+			IDPHints:     idpHints,
 		}, authSvc, tenantSvc)
 		if oerr != nil {
 			return fmt.Errorf("oidc: %w", oerr)
@@ -200,9 +207,12 @@ func run() error {
 		mux.Handle("/auth/oidc/login", oidcSvc.LoginHandler())
 		mux.Handle("/auth/oidc/callback", oidcSvc.CallbackHandler())
 		oidcEnabled = true
-		slog.Info("OIDC SSO enabled", "issuer", issuer)
+		slog.Info("OIDC SSO enabled", "issuer", issuer, "idp_hints", idpHints)
 	}
-	mux.Handle("/auth/config", authGuard.ConfigHandler(oidcEnabled))
+	if !oidcEnabled {
+		idpHints = nil
+	}
+	mux.Handle("/auth/config", authGuard.ConfigHandler(oidcEnabled, idpHints))
 
 	guard := authGuard.Middleware
 	// Tenant-scope runs first (reject cross-tenant), then RBAC (reject writes for

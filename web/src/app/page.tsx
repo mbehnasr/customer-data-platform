@@ -137,12 +137,23 @@ function LoginScreen({ onSignup }: { onSignup: (apiKey: string | null) => void }
                 or
                 <span className="h-px flex-1 bg-surface-3" />
               </div>
-              <a
-                href="/auth/oidc/login"
-                className="flex w-full items-center justify-center rounded-lg border border-line-3 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-surface-2"
-              >
-                Sign in with SSO
-              </a>
+              <div className="space-y-2">
+                {(authConfig.data.idps ?? []).map((idp) => (
+                  <a
+                    key={idp}
+                    href={`/auth/oidc/login?idp=${encodeURIComponent(idp)}`}
+                    className="flex w-full items-center justify-center rounded-lg border border-line-3 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-surface-2"
+                  >
+                    Continue with {idp.charAt(0).toUpperCase() + idp.slice(1)}
+                  </a>
+                ))}
+                <a
+                  href="/auth/oidc/login"
+                  className="flex w-full items-center justify-center rounded-lg border border-line-3 bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-surface-2"
+                >
+                  Sign in with SSO
+                </a>
+              </div>
             </>
           )}
           <div className="mt-4 flex items-center justify-between border-t border-line-2 pt-3 text-xs">

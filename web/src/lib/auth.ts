@@ -34,12 +34,12 @@ const postJSON = <T,>(url: string, v: unknown) =>
 
 // Public auth config (does the deployment offer SSO?). Cached; never fails hard.
 export function useAuthConfig() {
-  return useQuery<{ oidc: boolean }>({
+  return useQuery<{ oidc: boolean; idps?: string[] }>({
     queryKey: ["auth-config"],
     queryFn: async () => {
       const res = await fetch("/auth/config");
-      if (!res.ok) return { oidc: false };
-      return (await res.json()) as { oidc: boolean };
+      if (!res.ok) return { oidc: false, idps: [] };
+      return (await res.json()) as { oidc: boolean; idps?: string[] };
     },
     staleTime: 5 * 60_000,
   });

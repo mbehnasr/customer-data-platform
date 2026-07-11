@@ -1,0 +1,130 @@
+# Security hardening & zero-trust — working checklist
+
+Ordered so each phase builds on the last. ☑ marks what the platform already
+does today; ☐ is the to-do list. Principle for every item: **identity over
+network location** (zero trust), **fail closed on security, fail open on
+revenue**.
+
+## Phase 0 — already in place (application layer)
+
+- [x] Tenant isolation enforced centrally (interceptor chain, key-scoped queries)
+- [x] bcrypt credentials; hashed opaque session tokens; HttpOnly cookies
+- [x] RBAC (owner/admin/analyst read-only) + operator separation
+- [x] Append-only audit log on every mutating RPC
+- [x] Login/signup rate limiting per IP (Redis, in-memory fallback)
+- [x] Tenant channel credentials sealed AES-256-GCM, write-only via API
+- [x] API keys and MCP tokens stored hashed, shown once
+- [x] `FROM scratch` images — no shell, no package manager, ~zero CVE surface
+- [x] ed25519 offline license verification (no phone-home)
+
+## Phase 1 — OS / VM baseline (do first, one Ansible role)
+
+- [ ] SSH: keys only, no root login, no password auth; non-standard port
+      optional (low value); per-person accounts + sudo — **no shared users**
+- [ ] `unattended-upgrades` (security repos) on every VM; reboot window defined
+- [ ] Host firewall (nftables/ufw) default-deny inbound on every VM; only the
+      LB/ingress VM exposes 80/443 publicly; SSH only from the WireGuard net (Phase 2)
+- [ ] fail2ban on SSH; auditd with rules for auth, sudo, and file changes in
+      /etc; logs shipped off-host to Loki
+- [ ] Time sync (chrony), minimal package set, separate `/var` for data VMs
+- [ ] Disk encryption (LUKS) at least for Postgres/ClickHouse/MinIO volumes
+- [ ] CIS benchmark scan (Lynis or OpenSCAP) — fix highs, record exceptions
+- [ ] Encode all of the above in Ansible so a new VM is compliant by default
+
+## Phase 2 — network zero trust
+
+- [ ] **WireGuard mesh (or Tailscale/Netbird) between all VMs** — node-to-node
+      traffic never rides the provider LAN unencrypted; k8s API, SSH, GitLab,
+      Harbor bind to the mesh IPs only
+- [ ] **Nothing internal on the public internet.** Public = console + gateway
+      + marketing site behind the ingress with TLS. GitLab/Harbor/Grafana/
+      Keycloak admin/ticketing = mesh + SSO only
+- [ ] Kubernetes **NetworkPolicies, default-deny** per namespace; explicit
+      allows: gateway→Redpanda/Redis, processor→stores, worker→Postgres+egress
+      to provider APIs, controlplane→stores; deny everything else including
+      most egress
+- [ ] Separate namespaces (and node pools if possible): `cdp`, `data`,
+      `platform` (Keycloak/ticketing), `observability`
+- [ ] cert-manager: TLS everywhere, including in-mesh services; internal CA
+      for service certs
+- [ ] Optional (defer): Linkerd for mTLS + identity between pods — adds ops
+      weight; the WireGuard mesh + NetworkPolicies cover the threat model
+      until multi-team scale
+
+## Phase 3 — Kubernetes hardening
+
+- [ ] RBAC least-privilege: no `cluster-admin` for humans day-to-day; per-app
+      ServiceAccounts with `automountServiceAccountToken: false` where unused
+- [ ] Pod Security Standards `restricted` on app namespaces (runAsNonRoot,
+      no privilege escalation, seccomp RuntimeDefault, read-only rootfs —
+      our scratch images already comply; declare it)
+- [ ] Secrets: move from raw k8s Secrets in values to **SOPS-encrypted (age)
+      in git** or sealed-secrets; etcd encryption-at-rest enabled;
+      `SECRETS_KEY`/`DATABASE_URL` never in plain values files
+- [ ] kube-bench (CIS k8s) + kube-audit logging to Loki; alert on exec into
+      prod pods and secret reads
+- [ ] Admission control: **Kyverno** — require signed images (Phase 4),
+      disallow `:latest`, require resource limits, block privileged pods
+- [ ] Backups with restore drills: Postgres WAL archive to MinIO (e.g.
+      wal-g/CloudNativePG), ClickHouse `BACKUP TO` MinIO, weekly restore test
+      — an untested backup is a hope, not a backup
+
+## Phase 4 — supply chain (pairs with the CI pipeline in `.gitlab-ci.yml`)
+
+- [ ] Secrets never in git: **gitleaks** in CI (blocking) + pre-commit hook
+- [ ] SAST every pipeline: **gosec + semgrep** (Go), eslint security rules (TS)
+- [ ] Dependency scanning: **govulncheck** (Go), `pnpm audit` (web); Renovate
+      bot for update PRs
+- [ ] Images built by CI only (no laptop pushes to Harbor); Harbor projects
+      with per-robot-account least privilege
+- [ ] **Trivy** scan in CI *and* Harbor auto-scan; block deploy on
+      HIGH/CRITICAL with a documented waiver path
+- [ ] **cosign** keyless signing of images in CI; Kyverno verifies signatures
+      at admission — unsigned = won't schedule
+- [ ] SBOM (syft) attached to every release; kept with the Helm package
+- [ ] Protected branches + required review; runner isolated from prod network
+      (it only pushes to Harbor; deploy is pulled by the cluster or a
+      separate deploy job with its own short-lived credentials)
+
+## Phase 5 — identity: everything behind SSO (Keycloak)
+
+See [PLATFORM_SERVICES.md](PLATFORM_SERVICES.md) for the full design.
+
+- [ ] Keycloak deployed (realm `internal` for staff, realm `customers` for
+      product Google/GitHub login)
+- [ ] **MFA (TOTP) required** on the `internal` realm — this single item is
+      the highest-value control on this page
+- [ ] GitLab, Harbor, Grafana, ticketing, and the CDP operator console all
+      authenticate via Keycloak OIDC — one account per person, one off-boarding
+      switch (disable in Keycloak = out of everything)
+- [ ] No standing shared credentials anywhere; break-glass local admin
+      accounts stored offline, alerting on use
+- [ ] Session length + idle timeout policy per tool; short-lived tokens for
+      automation (GitLab CI job tokens, Harbor robot accounts with expiry)
+- [ ] Quarterly access review: dump Keycloak/GitLab/Harbor memberships, diff
+      against the team list
+
+## Phase 6 — application follow-ups
+
+- [ ] Security response headers on console + site (CSP, HSTS,
+      X-Content-Type-Options, frame-ancestors)
+- [ ] `GATEWAY_CORS_ORIGINS` pinned in production (default `*` is dev-only)
+- [ ] Key rotation runbooks: `SECRETS_KEY` (re-seal providers), API keys
+      (customer-facing doc), session invalidation switch
+- [ ] Dependency + base-image update cadence (monthly) with `task ci` gate
+- [ ] Pen test / external scan before the first enterprise customer;
+      `security.txt` + a disclosure inbox
+
+## Phase 7 — detection & response
+
+- [ ] Loki alert rules: auth failure bursts, 403 spikes per tenant, audit-log
+      anomalies (operator actions at odd hours), Kyverno denials
+- [ ] Uptime + certificate-expiry monitoring (blackbox exporter)
+- [ ] Falco (or auditd-based rules) on nodes for exec/priv-escalation — after
+      Phases 1–4, not before
+- [ ] A one-page incident runbook: who's on call, how to revoke (Keycloak
+      kill switch, API-key revoke, license revoke), where backups are, how to
+      rotate `SECRETS_KEY`
+
+**Suggested order of execution:** Phase 1 and the CI items in Phase 4 first
+(cheap, huge payoff), then Phase 5 (Keycloak + MFA), then 2 → 3 → 6 → 7.
