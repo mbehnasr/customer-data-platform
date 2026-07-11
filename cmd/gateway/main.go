@@ -25,6 +25,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
+	"github.com/mbehnasr/customer-data-platform/internal/billing"
 	"github.com/mbehnasr/customer-data-platform/internal/gateway"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
@@ -81,6 +82,7 @@ func run() error {
 		producer,
 		gateway.NewDeduper(rdb, 24*time.Hour),
 		gateway.NewRateLimiter(rdb, rateLimitPerMinute(), time.Minute),
+		billing.NewMeter(rdb, dbgen.New(pool)),
 	)
 	auth := gateway.NewAuthInterceptor(dbgen.New(pool))
 	rpcPath, rpcHandler := ingestv1connect.NewIngestServiceHandler(ingest, connect.WithInterceptors(auth))

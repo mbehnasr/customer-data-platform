@@ -11,9 +11,13 @@ import {
   useDeleteMcpToken,
   useDeleteProvider,
   useMcpTokens,
+  usePlans,
   useProviders,
+  useSetTenantPlan,
   useTestProvider,
+  useUsage,
 } from "@/lib/api";
+import { useMe } from "@/lib/auth";
 
 // Per-kind credential fields; values become the write-only config_json.
 const KINDS: Record<
@@ -75,12 +79,105 @@ const RECIPIENT_HINT: Record<string, string> = {
   webhook: "(recipient not needed)",
 };
 
+// PlanUsageCard shows the workspace's plan and measured event volume; the
+// quota is enforced at the ingestion gateway. Operators can switch plans.
+function PlanUsageCard({ tenantId }: { tenantId: string }) {
+  const me = useMe();
+  const isOperator = me.data?.kind === "operator";
+  const usage = useUsage(tenantId);
+  const plans = usePlans(isOperator);
+  const setPlan = useSetTenantPlan(tenantId);
+  const { push } = useToast();
+
+  const plan = usage.data?.plan;
+  const used = Number(usage.data?.eventsThisMonth ?? 0n);
+  const limit = Number(plan?.monthlyEventLimit ?? 0n);
+  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+  const history = usage.data?.history ?? [];
+  const maxMonth = Math.max(1, ...history.map((m) => Number(m.events)));
+
+  return (
+    <Card title="Plan & usage">
+      {usage.isLoading && <SkeletonRows rows={2} />}
+      {plan && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge className="bg-brand-tint text-brand-hover">{plan.name}</Badge>
+            <span className="text-xs text-ink-3">
+              {limit > 0 ? `${limit.toLocaleString()} events/month` : "unlimited events"}
+              {Number(plan.priceUsdCents) > 0 &&
+                ` · $${(Number(plan.priceUsdCents) / 100).toLocaleString()}/mo`}
+            </span>
+            {isOperator && (
+              <select
+                value={plan.id}
+                onChange={(e) =>
+                  setPlan.mutate(e.target.value, {
+                    onSuccess: () => push("Plan updated"),
+                    onError: (err) => push(String(err), "error"),
+                  })
+                }
+                className="ml-auto rounded-lg border border-line-3 bg-surface px-2 py-1.5 text-xs outline-none"
+              >
+                {plans.data?.plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div>
+            <div className="mb-1 flex items-baseline justify-between text-xs">
+              <span className="text-ink-2">
+                <span className="font-medium tabular-nums text-ink">{used.toLocaleString()}</span>{" "}
+                events this month
+              </span>
+              {limit > 0 && <span className="tabular-nums text-ink-4">{pct.toFixed(0)}% of quota</span>}
+            </div>
+            {limit > 0 && (
+              <div className="h-2 overflow-hidden rounded-full bg-surface-3">
+                <div
+                  className={`h-full rounded-full transition-all ${pct >= 90 ? "bg-danger-fg" : "bg-brand"}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            )}
+          </div>
+          {history.length > 1 && (
+            <div>
+              <p className="mb-1.5 text-xs text-ink-4">Monthly volume</p>
+              <div className="flex items-end gap-2">
+                {history.map((m) => (
+                  <div key={m.month} className="flex flex-col items-center gap-1">
+                    <div
+                      className="w-8 rounded-t bg-brand/70"
+                      style={{ height: `${Math.max(4, (Number(m.events) / maxMonth) * 48)}px` }}
+                      title={`${Number(m.events).toLocaleString()} events`}
+                    />
+                    <span className="text-[10px] tabular-nums text-ink-4">{m.month.slice(2)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-ink-4">
+            Volume is measured from the analytics store; the gateway rejects events beyond the
+            plan quota. Contact us to change plans.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function SettingsPanel({ tenantId }: { tenantId: string }) {
   const providers = useProviders(tenantId);
   const remove = useDeleteProvider(tenantId);
 
   return (
     <div className="space-y-6">
+      <PlanUsageCard tenantId={tenantId} />
       <Card title="Messaging providers">
         <p className="mb-4 text-xs text-ink-3">
           Campaigns deliver through your own providers. Credentials are encrypted at rest and

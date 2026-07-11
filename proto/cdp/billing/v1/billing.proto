@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package cdp.billing.v1;
+
+// BillingService exposes plans and metered usage. Plans cap monthly ingested
+// events (enforced at the gateway, fail-open); payment collection happens
+// outside the platform — this is the entitlement and metering substrate.
+service BillingService {
+  // ListPlans is operator-only (no tenant_id → operator-scoped).
+  rpc ListPlans(ListPlansRequest) returns (ListPlansResponse);
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
+  // SetTenantPlan is operator-only: customers cannot change their own plan.
+  rpc SetTenantPlan(SetTenantPlanRequest) returns (SetTenantPlanResponse);
+}
+
+message Plan {
+  string id = 1; // free | growth | scale | enterprise
+  string name = 2;
+  int64 monthly_event_limit = 3; // 0 = unlimited
+  int64 price_usd_cents = 4;
+}
+
+message ListPlansRequest {}
+message ListPlansResponse {
+  repeated Plan plans = 1;
+}
+
+message GetUsageRequest {
+  string tenant_id = 1;
+}
+
+message MonthUsage {
+  string month = 1; // "2026-07"
+  uint64 events = 2;
+}
+
+message GetUsageResponse {
+  Plan plan = 1;
+  // Events ingested this calendar month (from the analytics store).
+  uint64 events_this_month = 2;
+  // Monthly totals, oldest first (up to 6 months incl. the current one).
+  repeated MonthUsage history = 3;
+}
+
+message SetTenantPlanRequest {
+  string tenant_id = 1;
+  string plan_id = 2;
+}
+message SetTenantPlanResponse {}

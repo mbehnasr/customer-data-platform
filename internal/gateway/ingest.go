@@ -16,31 +16,37 @@ import (
 	"github.com/mbehnasr/customer-data-platform/internal/event"
 )
 
+// QuotaMeter checks and counts monthly plan usage (see internal/billing).
+type QuotaMeter interface {
+	Allow(ctx context.Context, tenant uuid.UUID, n int64) (bool, error)
+}
+
 // IngestHandler implements ingestv1connect.IngestServiceHandler. The authenticated
 // tenant/source are read from the request context (see NewAuthInterceptor).
 type IngestHandler struct {
 	producer *Producer
 	deduper  *Deduper
 	limiter  *RateLimiter
+	meter    QuotaMeter // nil = plan quotas not enforced
 	events   metric.Int64Counter
 }
 
 var _ ingestv1connect.IngestServiceHandler = (*IngestHandler)(nil)
 
-// NewIngestHandler wires the producer, deduper, and rate limiter.
-func NewIngestHandler(p *Producer, d *Deduper, rl *RateLimiter) *IngestHandler {
+// NewIngestHandler wires the producer, deduper, rate limiter, and plan meter.
+func NewIngestHandler(p *Producer, d *Deduper, rl *RateLimiter, m QuotaMeter) *IngestHandler {
 	events, _ := otel.Meter("cdp/gateway").Int64Counter(
 		"cdp.events.ingested",
 		metric.WithDescription("Events accepted by the ingestion gateway"),
 	)
-	return &IngestHandler{producer: p, deduper: d, limiter: rl, events: events}
+	return &IngestHandler{producer: p, deduper: d, limiter: rl, meter: m, events: events}
 }
 
 // Track records a single behavioral event.
 func (h *IngestHandler) Track(
 	ctx context.Context, req *connect.Request[ingestv1.TrackRequest],
 ) (*connect.Response[ingestv1.TrackResponse], error) {
-	tenant, source, err := h.gate(ctx)
+	tenant, source, err := h.gate(ctx, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +77,7 @@ func (h *IngestHandler) Track(
 func (h *IngestHandler) Identify(
 	ctx context.Context, req *connect.Request[ingestv1.IdentifyRequest],
 ) (*connect.Response[ingestv1.IdentifyResponse], error) {
-	tenant, source, err := h.gate(ctx)
+	tenant, source, err := h.gate(ctx, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +109,7 @@ func (h *IngestHandler) Identify(
 func (h *IngestHandler) Batch(
 	ctx context.Context, req *connect.Request[ingestv1.BatchRequest],
 ) (*connect.Response[ingestv1.BatchResponse], error) {
-	tenant, source, err := h.gate(ctx)
+	tenant, source, err := h.gate(ctx, int64(len(req.Msg.GetEvents())))
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +146,9 @@ func (h *IngestHandler) Batch(
 	return connect.NewResponse(&ingestv1.BatchResponse{Accepted: accepted, Rejected: rejected, Errors: errs}), nil
 }
 
-// gate resolves the authenticated tenant/source and enforces the rate limit.
-func (h *IngestHandler) gate(ctx context.Context) (tenant, source uuid.UUID, err error) {
+// gate resolves the authenticated tenant/source and enforces the rate limit
+// and the plan's monthly event quota (n = events this request carries).
+func (h *IngestHandler) gate(ctx context.Context, n int64) (tenant, source uuid.UUID, err error) {
 	tenant, ok := TenantFromContext(ctx)
 	if !ok {
 		return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeUnauthenticated, ErrUnauthenticated)
@@ -153,6 +160,13 @@ func (h *IngestHandler) gate(ctx context.Context) (tenant, source uuid.UUID, err
 	}
 	if !allowed {
 		return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeResourceExhausted, errors.New("rate limit exceeded"))
+	}
+	if h.meter != nil {
+		inQuota, merr := h.meter.Allow(ctx, tenant, n)
+		if merr == nil && !inQuota {
+			return uuid.Nil, uuid.Nil, connect.NewError(connect.CodeResourceExhausted,
+				errors.New("monthly event quota exceeded for this plan"))
+		}
 	}
 	return tenant, source, nil
 }

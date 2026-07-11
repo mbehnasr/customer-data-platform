@@ -25,6 +25,10 @@ const nextConfig = {
         destination: `${controlplane}/cdp.journey.v1.JourneyService/:method`,
       },
       {
+        source: "/cdp.billing.v1.BillingService/:method",
+        destination: `${controlplane}/cdp.billing.v1.BillingService/:method`,
+      },
+      {
         source: "/live/events",
         destination: `${controlplane}/live/events`,
       },

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SegmentDefinitionSchema } from "@/gen/cdp/segment/v1/segment_pb";
 
-import { adminClient, analyticsClient, campaignClient, channelClient, journeyClient, segmentClient } from "./connect";
+import { adminClient, analyticsClient, billingClient, campaignClient, channelClient, journeyClient, segmentClient } from "./connect";
 
 export type SegmentDefinitionInit = MessageInitShape<typeof SegmentDefinitionSchema>;
 
@@ -337,6 +337,30 @@ export function useDeleteMcpToken(tenantId: string) {
   return useMutation({
     mutationFn: (tokenId: string) => adminClient.deleteMcpToken({ tenantId, tokenId }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-tokens", tenantId] }),
+  });
+}
+
+export function useUsage(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["usage", tenantId],
+    queryFn: () => billingClient.getUsage({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
+export function usePlans(enabled: boolean) {
+  return useQuery({
+    queryKey: ["plans"],
+    queryFn: () => billingClient.listPlans({}),
+    enabled, // operator-only RPC
+  });
+}
+
+export function useSetTenantPlan(tenantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (planId: string) => billingClient.setTenantPlan({ tenantId, planId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["usage", tenantId] }),
   });
 }
 

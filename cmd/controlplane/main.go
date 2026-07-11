@@ -21,6 +21,7 @@ import (
 	migrations "github.com/mbehnasr/customer-data-platform/db/migrations"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1/adminv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/analytics/v1/analyticsv1connect"
+	"github.com/mbehnasr/customer-data-platform/gen/cdp/billing/v1/billingv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/campaign/v1/campaignv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/channel/v1/channelv1connect"
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/journey/v1/journeyv1connect"
@@ -227,6 +228,10 @@ func run() error {
 		controlplane.NewJourneyHandler(pool), scope,
 	)
 	mux.Handle(jrnPath, guard(jrnHandler))
+	bilPath, bilHandler := billingv1connect.NewBillingServiceHandler(
+		controlplane.NewBillingHandler(pool, analyticsSvc), scope,
+	)
+	mux.Handle(bilPath, guard(bilHandler))
 	anPath, anHandler := analyticsv1connect.NewAnalyticsServiceHandler(
 		controlplane.NewAnalyticsHandler(analyticsSvc), scope,
 	)

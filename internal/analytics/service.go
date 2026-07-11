@@ -208,3 +208,39 @@ func (s *Service) GoalConversions(
 	}
 	return out, nil
 }
+
+// MonthUsage is one calendar month's ingested event count.
+type MonthUsage struct {
+	Month  string // "2026-07"
+	Events uint64
+}
+
+// MonthlyEventCounts returns per-month event totals for the tenant, oldest
+// first, covering the last months calendar months including the current one.
+func (s *Service) MonthlyEventCounts(
+	ctx context.Context, tenantID string, months int,
+) ([]MonthUsage, error) {
+	if months <= 0 || months > 24 {
+		months = 6
+	}
+	rows, err := s.ch.Query(ctx, `
+		SELECT formatDateTime(toStartOfMonth(received_at), '%Y-%m') AS m, count() AS n
+		FROM events
+		WHERE tenant_id = ? AND received_at >= subtractMonths(toStartOfMonth(now()), ?)
+		GROUP BY m ORDER BY m`,
+		tenantID, months-1)
+	if err != nil {
+		return nil, fmt.Errorf("monthly event counts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []MonthUsage
+	for rows.Next() {
+		var u MonthUsage
+		if err := rows.Scan(&u.Month, &u.Events); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
