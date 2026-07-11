@@ -1,0 +1,18 @@
+# Demo app for manually testing the web SDK: Ghost (open-source publishing
+# platform) with the CDP snippet injected site-wide. See ../README.md.
+services:
+  ghost:
+    image: ghost:5-alpine
+    container_name: cdp-demo-ghost
+    ports:
+      - "2368:2368"
+    environment:
+      url: http://localhost:2368
+      database__client: sqlite3
+      database__connection__filename: /var/lib/ghost/content/data/ghost.db
+      database__useNullAsDefault: "true"
+    volumes:
+      - ghost-content:/var/lib/ghost/content
+
+volumes:
+  ghost-content:

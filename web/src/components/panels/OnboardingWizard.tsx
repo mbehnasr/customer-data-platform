@@ -29,16 +29,18 @@ export function OnboardingWizard({
     return () => es.close();
   }, [tenantId]);
 
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  // The SDK is served by the ingestion gateway itself (its public URL in
+  // production; the local port-forward in dev).
+  const gateway = process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://localhost:8080";
   const snippet = apiKey
-    ? `<script src="${origin}/cdp.js"></script>
+    ? `<script src="${gateway}/cdp.js"></script>
 <script>
-  cdp.init({ apiKey: "${apiKey}", endpoint: "${origin}" });
+  var cdp = CDP.init({ writeKey: "${apiKey}", endpoint: "${gateway}" });
   cdp.track("page_viewed", { path: location.pathname });
 </script>`
     : "";
   const curl = apiKey
-    ? `curl -X POST ${origin || "http://localhost:8080"}/cdp.ingest.v1.IngestService/Track \\
+    ? `curl -X POST ${gateway}/cdp.ingest.v1.IngestService/Track \\
   -H 'content-type: application/json' \\
   -H 'authorization: Bearer ${apiKey}' \\
   -d '{"event":{"name":"first_event","userId":"user-1"}}'`

@@ -27,6 +27,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/billing"
 	"github.com/mbehnasr/customer-data-platform/internal/gateway"
+	"github.com/mbehnasr/customer-data-platform/internal/gateway/sdkasset"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
@@ -132,6 +133,8 @@ func newRouter() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, http.StatusOK, "ok") })
 	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, http.StatusOK, "ready") })
+	// Browser SDK: one script tag pointed at the ingest origin.
+	r.Get("/cdp.js", sdkasset.Handler())
 	r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"service": "gateway", "version": version.Version})
 	})

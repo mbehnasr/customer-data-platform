@@ -115,6 +115,12 @@ tasks:
     cmds:
       - pnpm --dir web install
 
+  sdk:js:
+    desc: Rebuild the browser SDK and refresh the bundle the gateway serves at /cdp.js
+    cmds:
+      - cd sdk/js && node build.mjs
+      - cp sdk/js/dist/cdp.global.js internal/gateway/sdkasset/cdp.global.js
+
   web:generate:
     desc: Generate the TypeScript Connect client for the console
     cmds:
