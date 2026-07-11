@@ -51,9 +51,9 @@ The platform is four stateless Go services over a streaming bus and four data st
 | Ingestion | Accepts `Track`/`Identify`/`Batch` from web, mobile, and servers; authenticated by API key; rate-limited and deduplicated per tenant. |
 | Identity & profiles | Resolves anonymous ↔ user identities; merges identify traits and rolls up computed traits into one profile per user. |
 | Segmentation | Real-time audiences from trait + behavioral rules; membership updates within seconds of an event. |
-| Orchestration | Campaigns triggered by segment entry/exit; delivered over email/SMS/Telegram/webhook with per-user frequency caps. |
+| Orchestration | Campaigns triggered by segment entry/exit; delivered over email/SMS/Telegram/webhook with per-user frequency caps. A/B testing with deterministic weighted splits and per-variant conversion stats. Multi-step journeys (send / wait / branch per user) advanced by the same worker. |
 | Analytics | Funnels and retention computed directly over the event store. |
-| Operations | A console for management, live event inspection, audit, and settings; full metrics/traces. |
+| Operations | A console for management, live event inspection, audit, and settings; full metrics/traces. Plans with metered monthly event quotas enforced at the gateway (fail-open). |
 
 Everything is scoped by `tenant_id` end to end — every event, row, bus message key, and
 query. No code path can read or write across tenants.

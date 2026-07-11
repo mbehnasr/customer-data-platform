@@ -10,9 +10,12 @@ segments, triggers multi-channel campaigns, and reports funnels/retention. Event
 and cloud-native, designed to run on Kubernetes with no cloud-provider lock-in — sold
 either as hosted SaaS or as a self-hosted install.
 
-**Delivered: M1–M7** (full data plane, segmentation, campaigns + channel worker,
-analytics, self-serve tenants + messaging providers, operator auth, MinIO raw archive,
-console craft pass). **Current milestone: M8 — security (OIDC SSO, RBAC, audit log).**
+**Delivered: M1–M14** — full data plane, segmentation, campaigns + channel worker,
+multi-step journeys, A/B testing, analytics, self-serve tenants + messaging providers,
+security (OIDC SSO, RBAC, audit log), customer docs + measured capacity, on-prem
+packaging + feature licensing, mobile/server SDKs, MCP server, billing (plans +
+metered quotas), MinIO raw archive, console craft pass + dark mode.
+**Remaining backlog: SAML, payment-gateway integration.**
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and
 [docs/architecture/overview.md](docs/architecture/overview.md) for the system design.
 
@@ -43,13 +46,16 @@ Four Go binaries (`cmd/<svc>`), all deployed by the Helm chart:
 
 | Service | Role |
 |---------|------|
-| `gateway` | Ingestion: `Track`/`Identify`/`Batch`, API-key auth, Redis rate-limit + dedup → Redpanda `events.raw`. CORS for the browser SDK. |
-| `controlplane` | All admin RPCs (Admin/Segment/Campaign/Analytics/Channel), operator + tenant-user auth, live SSE tap, computed-traits + segment-eval refresh loop. Self-applies goose migrations on boot. |
+| `gateway` | Ingestion: `Track`/`Identify`/`Batch`, API-key auth, Redis rate-limit + dedup + monthly plan quota (`internal/billing`, fail-open) → Redpanda `events.raw`. CORS for the browser SDK. |
+| `controlplane` | All admin RPCs (Admin/Segment/Campaign/Journey/Analytics/Channel/Billing), operator + tenant-user auth (+ OIDC), live SSE tap, computed-traits + segment-eval refresh loop. Self-applies goose migrations on boot. |
 | `processor` | Consumes `events.raw`: schema registry, identity resolution, profiles, ClickHouse sink, real-time segment membership, `events.dlq` dead-letter, and the MinIO raw archiver. |
-| `worker` | Consumes `segments.transitions`; renders + delivers campaigns through tenant channel providers; records deliveries. |
+| `worker` | Consumes `segments.transitions`; renders + delivers campaigns (incl. A/B variant assignment) through tenant channel providers; advances journey runs (send/wait/branch state machines with a timer wake loop); records deliveries. |
+
+Plus `cmd/mcp` (per-tenant MCP server for AI assistants, stdio) and `cmd/licensegen`
+(build-tagged license issuer, kept private).
 
 Proto services live in `proto/cdp/<svc>/v1`: `ingest`, `admin`, `segment`, `campaign`,
-`analytics`, `channel`.
+`journey`, `analytics`, `channel`, `billing`.
 
 ## Repository layout
 
@@ -77,11 +83,13 @@ Set in `deploy/helm/cdp/values.yaml` (`config:`) for cluster runs:
 | `DATABASE_URL` | all | Postgres control plane + profiles |
 | `CLICKHOUSE_DSN` | controlplane, processor | analytics store (segments, traits, funnels) |
 | `REDPANDA_BROKERS` | all | Kafka-API bus |
-| `REDIS_URL` | gateway | rate-limit, dedup |
+| `REDIS_URL` | gateway, controlplane | rate-limit, dedup, plan quota counters, login rate-limit |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | controlplane | bootstrap operator on first boot |
 | `SECRETS_KEY` | controlplane, worker | 32-byte base64 AES key sealing tenant channel creds |
 | `MINIO_ENDPOINT` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET` | processor | raw event archive (unset = disabled) |
 | `SEGMENT_EVAL_INTERVAL` | controlplane | refresh-loop cadence (default 1m) |
+| `JOURNEY_WAKE_INTERVAL` | worker | journey wait-node timer resolution (default 30s) |
+| `LICENSE_FILE` | controlplane, mcp | feature license; unset = OSS-core |
 
 ## Common commands (via `task`)
 

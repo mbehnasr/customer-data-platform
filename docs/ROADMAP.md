@@ -73,8 +73,8 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   traits, delivers (webhook POSTs for real; email/sms/push log-deliver behind a
   pluggable seam), records sent/failed/skipped. Verified e2e on k3d: an event
   pushed a computed trait over a segment threshold and both campaigns fired.
-- ⬜ Multi-step journeys (delays, branches), A/B testing, real ESP/SMS/push
-  provider integrations.
+- ✅ Multi-step journeys + A/B testing — delivered in M14; real provider
+  integrations were delivered in M6 (channel providers).
 
 ## M4 — Analytics
 
@@ -197,4 +197,34 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   panel-file split (`page.tsx` 1589 → 341 lines; every tab in
   `components/panels/`). Both themes + all tabs verified in headless Chrome.
 
-*(Remaining: SAML, multi-step journeys / A-B testing, billing.)*
+## M14 — Journeys, A/B testing, billing
+
+- ✅ **Multi-step journeys** — `cdp.journey.v1.JourneyService` + `internal/journey`:
+  a segment transition admits each user into a per-user run through a node graph
+  of **send / wait / branch** steps (validated at create: typed nodes, resolvable
+  refs, no cycles). The campaign worker advances runs: sends reuse the tenant
+  channel providers and share the delivery log, waits park runs on Postgres
+  timers resumed via `FOR UPDATE SKIP LOCKED` (`JOURNEY_WAKE_INTERVAL`, default
+  30s), branches test profile traits, and exit-on-segment-exit ends runs early.
+  One live run per user per journey; pausing stops new entries only. Console
+  Journeys tab: step builder (linear + one branch with then/otherwise arms),
+  flow chips, run-state counts, live run list. **No external orchestrator**
+  (Airflow/Temporal): journeys are per-user event-driven state machines, which
+  the existing Redpanda + Postgres + worker stack covers.
+- ✅ **A/B testing** — campaigns carry 2–5 weighted variants; the worker assigns
+  users deterministically (hash of campaign+user over the weights, unit-tested
+  at 50/50 and 90/10) and deliveries record the variant.
+  `GetCampaignStats` aggregates per-variant sent/failed/skipped and, with a
+  goal event, conversions (recipients who emitted it after the variant's first
+  send, measured in ClickHouse). Console: A/B toggle + variant editors in the
+  builder, per-campaign stats table with conversion rates.
+- ✅ **Billing substrate** — `plans` catalog (free/growth/scale/enterprise) +
+  `tenants.plan_id`; the gateway meters accepted events in a per-tenant monthly
+  Redis counter and rejects ingestion over the plan cap (fail-open — an infra
+  hiccup never drops events). `cdp.billing.v1.BillingService`: `GetUsage`
+  (plan + measured monthly volumes from ClickHouse), operator-only
+  `ListPlans`/`SetTenantPlan` (audited). Console: Settings → "Plan & usage"
+  (quota bar, monthly volume chart, operator plan switcher). Payment
+  collection stays external; plans are the entitlement record it attaches to.
+
+*(Remaining: SAML, payment-gateway integration for plans.)*

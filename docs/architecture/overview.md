@@ -59,21 +59,30 @@ consumer (own group) persists `events.raw` to MinIO as per-tenant JSONL for repl
 
 ### Control-plane (`cmd/controlplane`)
 Serves all admin RPCs — `cdp.admin.v1` (tenants/sources/keys/profiles), `segment.v1`,
-`campaign.v1`, `analytics.v1` (funnels/retention over ClickHouse), `channel.v1` (tenant
-messaging providers, credentials AES-GCM-sealed). Hosts operator + tenant-user auth
-(bcrypt + hashed sessions), the live SSE event tap, and a refresh loop that recomputes
-computed traits then re-evaluates segments. Self-applies goose migrations on boot.
+`campaign.v1` (incl. A/B variants + per-variant stats), `journey.v1` (multi-step
+journeys), `analytics.v1` (funnels/retention over ClickHouse), `channel.v1` (tenant
+messaging providers, credentials AES-GCM-sealed), `billing.v1` (plans + metered
+usage). Hosts operator + tenant-user auth (bcrypt + hashed sessions, optional OIDC),
+the live SSE event tap, and a refresh loop that recomputes computed traits then
+re-evaluates segments. Self-applies goose migrations on boot.
 
 ### Worker (`cmd/worker`)
 Consumes `segments.transitions`, matches active campaigns by trigger, enforces per-user
-cooldown, renders Go-template messages with profile traits, and delivers through the
+cooldown, assigns A/B variants deterministically (hash of campaign+user over the
+weights), renders Go-template messages with profile traits, and delivers through the
 tenant's channel provider (SMTP/SendGrid/Twilio/Kavenegar/Telegram/webhook), recording
-each delivery.
+each delivery. The same transitions also start **journey runs**: per-user state
+machines over a validated send/wait/branch node graph. Sends share the campaign
+delivery path and log; waits park the run with a `wake_at` timestamp that a timer
+loop reclaims via `FOR UPDATE SKIP LOCKED` (safe with multiple workers); branches
+test profile traits. Journeys are deliberately built on Postgres + the existing bus —
+per-user event-driven flows don't need a batch DAG orchestrator (Airflow) or a
+workflow cluster (Temporal) at this scale.
 
 ### Ops console (`web/`) and marketing site (`cdp-site`, separate repo)
 Console: tabbed workspace view (sources/keys, catalog, profiles, segments, campaigns,
-analytics, live inspector, settings) with operator and tenant-user logins. Marketing
-site: landing/pricing/SEO blog + self-serve signup.
+journeys, analytics, live inspector, audit, settings incl. plan & usage) with operator
+and tenant-user logins. Marketing site: landing/pricing/SEO blog + self-serve signup.
 
 ## Data-flow guarantees
 
