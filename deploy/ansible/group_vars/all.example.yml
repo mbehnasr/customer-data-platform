@@ -1,0 +1,31 @@
+# Copy to group_vars/all.yml and set for your environment.
+# These are the knobs the hardening role reads (defaults in
+# roles/hardening/defaults/main.yml).
+
+# CIDRs allowed to reach SSH. Set to the network you administer from —
+# ideally only the WireGuard mesh once Phase 2 is in place.
+management_cidrs:
+  - "10.0.0.0/24"
+
+# SSH
+ssh_port: 22            # change to a non-standard port only after firewall is proven
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+
+# Automatic security updates
+unattended_upgrades_enabled: true
+unattended_upgrades_automatic_reboot: false        # true + a window on non-prod
+unattended_upgrades_automatic_reboot_time: "04:00"
+
+# Firewall (ufw/nftables): ports opened on ALL hosts. Per-role ports go in
+# host_vars/<host>.yml or group_vars/<group>.yml as `firewall_extra_ports`.
+firewall_default_incoming: deny
+firewall_extra_ports: []                            # e.g. [{port: 80, proto: tcp}]
+
+# fail2ban
+fail2ban_enabled: true
+fail2ban_ssh_maxretry: 5
+fail2ban_bantime: 3600
+
+# auditd remote log shipping (Loki/rsyslog). Leave empty to keep logs local.
+auditd_remote_syslog_host: ""

@@ -1,0 +1,14 @@
+# Managed by Ansible (hardening role).
+[DEFAULT]
+bantime  = {{ fail2ban_bantime }}
+findtime = {{ fail2ban_findtime }}
+maxretry = {{ fail2ban_ssh_maxretry }}
+backend  = systemd
+{% if management_cidrs | length > 0 %}
+ignoreip = 127.0.0.1/8 ::1 {{ management_cidrs | join(' ') }}
+{% endif %}
+
+[sshd]
+enabled  = true
+port     = {{ ssh_port }}
+maxretry = {{ fail2ban_ssh_maxretry }}

@@ -1,0 +1,198 @@
+---
+# OS baseline hardening. Debian/Ubuntu focused (matches the target VMs); the
+# structure is distro-agnostic where practical. Each block maps to a bullet in
+# SECURITY_HARDENING.md Phase 1.
+
+- name: Ensure this is a supported OS family
+  ansible.builtin.assert:
+    that: ansible_os_family == "Debian"
+    fail_msg: "This role targets Debian/Ubuntu; adapt package/service names for others."
+
+- name: Detect the sshd service name
+  ansible.builtin.set_fact:
+    sshd_service_name: "{{ 'ssh' if ansible_distribution == 'Ubuntu' else 'sshd' }}"
+
+# ---------------------------------------------------------------------------
+# Base packages
+# ---------------------------------------------------------------------------
+- name: Install baseline security packages
+  ansible.builtin.apt:
+    name:
+      - unattended-upgrades
+      - fail2ban
+      - auditd
+      - audispd-plugins
+      - ufw
+      - chrony
+      - libpam-pwquality
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ---------------------------------------------------------------------------
+# SSH hardening (validated before reload so a bad config can't lock you out)
+# ---------------------------------------------------------------------------
+- name: Harden sshd_config
+  ansible.builtin.template:
+    src: sshd_hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "sshd -t -f %s"
+  notify: Reload sshd
+
+# ---------------------------------------------------------------------------
+# Automatic security updates
+# ---------------------------------------------------------------------------
+- name: Configure unattended-upgrades
+  ansible.builtin.template:
+    src: unattended-upgrades.j2
+    dest: /etc/apt/apt.conf.d/50unattended-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+  when: unattended_upgrades_enabled
+
+- name: Enable periodic apt updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  when: unattended_upgrades_enabled
+
+# ---------------------------------------------------------------------------
+# Host firewall — default deny inbound, SSH only from management CIDRs
+# ---------------------------------------------------------------------------
+- name: Set UFW default policies
+  community.general.ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - { direction: incoming, policy: "{{ firewall_default_incoming }}" }
+    - { direction: outgoing, policy: allow }
+
+- name: Allow SSH from management CIDRs only
+  community.general.ufw:
+    rule: allow
+    port: "{{ ssh_port }}"
+    proto: tcp
+    src: "{{ item }}"
+  loop: "{{ management_cidrs }}"
+
+- name: Open per-host extra ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    src: "{{ item.src | default('any') }}"
+  loop: "{{ firewall_extra_ports }}"
+
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled
+    logging: "on"
+
+# ---------------------------------------------------------------------------
+# fail2ban
+# ---------------------------------------------------------------------------
+- name: Configure fail2ban SSH jail
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  when: fail2ban_enabled
+  notify: Restart fail2ban
+
+- name: Enable fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    enabled: true
+    state: started
+  when: fail2ban_enabled
+
+# ---------------------------------------------------------------------------
+# auditd
+# ---------------------------------------------------------------------------
+- name: Install audit rules
+  ansible.builtin.template:
+    src: audit.rules.j2
+    dest: /etc/audit/rules.d/hardening.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Restart auditd
+
+- name: Ship audit logs off-box (rsyslog → remote)
+  ansible.builtin.copy:
+    dest: /etc/rsyslog.d/60-audit-remote.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Forward audit + auth logs to the central collector.
+      auth,authpriv.*  @@{{ auditd_remote_syslog_host }}:514
+  when: auditd_remote_syslog_host | length > 0
+  notify: Restart auditd
+
+- name: Enable auditd
+  ansible.builtin.service:
+    name: auditd
+    enabled: true
+    state: started
+
+# ---------------------------------------------------------------------------
+# Kernel / sysctl hardening
+# ---------------------------------------------------------------------------
+- name: Apply sysctl hardening
+  ansible.builtin.template:
+    src: sysctl-hardening.conf.j2
+    dest: /etc/sysctl.d/99-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: sysctl_hardening_enabled
+  notify: Apply sysctl
+
+# ---------------------------------------------------------------------------
+# Accounts / password policy
+# ---------------------------------------------------------------------------
+- name: Enforce password quality (pwquality)
+  ansible.builtin.copy:
+    dest: /etc/security/pwquality.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      minlen = 14
+      dcredit = -1
+      ucredit = -1
+      ocredit = -1
+      lcredit = -1
+      retry = 3
+
+- name: Set password aging defaults
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "^{{ item.key }}"
+    line: "{{ item.key }}\t{{ item.value }}"
+  loop:
+    - { key: "PASS_MAX_DAYS", value: "90" }
+    - { key: "PASS_MIN_DAYS", value: "1" }
+    - { key: "PASS_WARN_AGE", value: "7" }
+    - { key: "UMASK", value: "027" }
+
+# ---------------------------------------------------------------------------
+# Time sync
+# ---------------------------------------------------------------------------
+- name: Enable chrony
+  ansible.builtin.service:
+    name: chrony
+    enabled: true
+    state: started

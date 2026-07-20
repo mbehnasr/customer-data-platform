@@ -88,7 +88,77 @@ Wiring that makes it part of the product loop, not just an inbox:
 
 - Login buttons + `OIDC_IDP_HINTS` — implemented (`internal/auth/oidc.go`,
   login screen); works with any Keycloak-brokered provider.
-- Keycloak + ticketing manifests — add under `deploy/local/k8s/platform/`
-  when stood up; values for production tracked with the Helm chart.
+- Keycloak manifest — `deploy/local/k8s/keycloak.yaml` (dev/demo,
+  Postgres-backed). Ticketing manifests to follow when stood up.
 - The security side of this design lives in
   [SECURITY_HARDENING.md](SECURITY_HARDENING.md) Phase 5.
+
+## 4. Runbook — stand it up and verify (dev/k3d)
+
+This is the exact flow that was run and verified end to end on the dev cluster.
+
+```bash
+# 1. Deploy Keycloak (creates its DB in the shared Postgres, then starts).
+kubectl apply -f deploy/local/k8s/keycloak.yaml
+kubectl rollout status deploy/keycloak
+
+# 2. Bootstrap realms, clients, Google/GitHub IdP stubs, and test users.
+kubectl port-forward deploy/keycloak 8081:8080 &
+KC_URL=http://localhost:8081 CONSOLE_URL=http://localhost:3000 \
+  scripts/keycloak-bootstrap.sh
+
+# 3. Point the control plane at the customers realm and roll it.
+#    In-cluster the issuer must be reachable by the pod AND stable, so set
+#    Keycloak's hostname to the service name and use it as the issuer:
+kubectl set env deploy/keycloak \
+  KC_HOSTNAME=http://keycloak:8080 KC_HOSTNAME_STRICT=false
+kubectl set env deploy/controlplane \
+  OIDC_ISSUER=http://keycloak:8080/realms/customers \
+  OIDC_CLIENT_ID=cdp-console \
+  OIDC_CLIENT_SECRET=cdp-console-secret \
+  OIDC_REDIRECT_URL=http://localhost:3000/auth/oidc/callback \
+  OIDC_IDP_HINTS=google,github \
+  CONSOLE_URL=http://localhost:3000
+kubectl rollout status deploy/controlplane
+```
+
+Verify (all confirmed on the dev cluster):
+
+- `curl .../auth/config` → `{"idps":["google","github"],"oidc":true}` — the
+  login screen renders **Continue with Google / Continue with GitHub**.
+- `curl -D- '.../auth/oidc/login?idp=google'` → 302 to Keycloak's authorization
+  endpoint **with `kc_idp_hint=google`**; `?idp=github` adds `github`; an
+  unlisted value adds no hint (allow-list enforced).
+- A full authorization-code login through Keycloak returns to
+  `/auth/oidc/callback`, which exchanges the code, verifies the ID token,
+  maps the verified email to the workspace account, and sets
+  `cdp_tenant_session` — `/auth/me` then resolves to that account.
+
+### Activating real Google / GitHub sign-in (the one manual step)
+
+The bootstrap script creates the `google` and `github` identity providers in
+the `customers` realm as **stubs** (placeholder client id/secret). To make the
+buttons actually sign users in, create OAuth apps and paste their credentials:
+
+1. **Google** — Google Cloud Console → APIs & Services → Credentials → Create
+   OAuth client ID (Web application). **GitHub** — Settings → Developer
+   settings → OAuth Apps → New OAuth App.
+2. For each, set the **Authorized redirect URI** to Keycloak's broker
+   endpoint (not the CDP):
+   - `https://sso.<your-domain>/realms/customers/broker/google/endpoint`
+   - `https://sso.<your-domain>/realms/customers/broker/github/endpoint`
+3. In Keycloak admin → `customers` realm → Identity providers → google/github,
+   paste the **Client ID** and **Client Secret**. Save.
+
+Nothing in the CDP changes — brokering and the button wiring are already done.
+Adding Microsoft, GitLab, or a customer's SAML IdP later is the same three
+steps plus one word in `OIDC_IDP_HINTS`.
+
+### Internal-tools SSO (staff)
+
+The `internal` realm + `cdp-operator-console` client are created by the same
+bootstrap. Point each staff tool at
+`https://sso.<domain>/realms/internal` (GitLab omniauth, Harbor OIDC, Grafana
+generic_oauth, ticketing OIDC, and the operator console via `OIDC_ISSUER`).
+**Turn on TOTP MFA for the `internal` realm** — the single highest-value
+control in the hardening checklist.

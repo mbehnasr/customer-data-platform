@@ -1,0 +1,65 @@
+# Keycloak — internal identity plane (dev/demo). Two realms are created by
+# scripts/keycloak-bootstrap.sh after this rolls out: "internal" (staff SSO,
+# GitLab/Harbor/Grafana/ticketing/operator console) and "customers" (product
+# sign-in, brokering Google/GitHub). See docs/ops/PLATFORM_SERVICES.md.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-db-init
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: init
+          image: postgres:16-alpine
+          env:
+            - { name: PGPASSWORD, value: cdp }
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgres -U cdp; do sleep 2; done
+              psql -h postgres -U cdp -tc "SELECT 1 FROM pg_database WHERE datname = 'keycloak'" | grep -q 1 || \
+                psql -h postgres -U cdp -c "CREATE DATABASE keycloak"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: keycloak } }
+  template:
+    metadata: { labels: { app: keycloak } }
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0
+          args: ["start-dev"]
+          env:
+            - { name: KC_DB, value: postgres }
+            - { name: KC_DB_URL, value: "jdbc:postgresql://postgres:5432/keycloak" }
+            - { name: KC_DB_USERNAME, value: cdp }
+            - { name: KC_DB_PASSWORD, value: cdp }
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin }
+            - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, value: admin }
+            - { name: KC_HOSTNAME_STRICT, value: "false" }
+            - { name: KC_HTTP_ENABLED, value: "true" }
+            - { name: KC_PROXY_HEADERS, value: xforwarded }
+          ports: [{ containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /realms/master, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "500m", memory: "768Mi" }
+            limits: { cpu: "1", memory: "1536Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: keycloak }
+spec:
+  selector: { app: keycloak }
+  ports: [{ port: 8080, targetPort: 8080 }]

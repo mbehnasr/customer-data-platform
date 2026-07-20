@@ -1,0 +1,23 @@
+---
+- name: Reload sshd
+  ansible.builtin.service:
+    name: "{{ sshd_service_name | default('ssh') }}"
+    state: reloaded
+
+- name: Restart fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: restarted
+
+- name: Restart auditd
+  # auditd rejects a plain service restart on some distros; use the wrapper.
+  ansible.builtin.command: service auditd restart
+  changed_when: false
+
+- name: Reload ufw
+  community.general.ufw:
+    state: reloaded
+
+- name: Apply sysctl
+  ansible.builtin.command: sysctl --system
+  changed_when: false

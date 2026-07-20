@@ -1,0 +1,34 @@
+---
+# Defaults — override in group_vars/all.yml (see group_vars/all.example.yml).
+
+management_cidrs:
+  - "10.0.0.0/24"
+
+# SSH
+ssh_port: 22
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+ssh_max_auth_tries: 3
+ssh_login_grace_time: 30
+ssh_allow_groups: "sudo"
+
+# Automatic security updates
+unattended_upgrades_enabled: true
+unattended_upgrades_automatic_reboot: false
+unattended_upgrades_automatic_reboot_time: "04:00"
+
+# Firewall
+firewall_default_incoming: deny
+firewall_extra_ports: []
+
+# fail2ban
+fail2ban_enabled: true
+fail2ban_ssh_maxretry: 5
+fail2ban_bantime: 3600
+fail2ban_findtime: 600
+
+# auditd
+auditd_remote_syslog_host: ""
+
+# sysctl hardening toggle
+sysctl_hardening_enabled: true

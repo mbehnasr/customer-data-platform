@@ -38,3 +38,9 @@ kubeconfig*.yaml
 !.vscode/settings.json
 *.tsbuildinfo
 graphify-out/
+
+# Local cluster credentials cache + stray build outputs (never commit)
+.kube/
+/gateway
+/licensegen
+sdk/kotlin/.gradle/

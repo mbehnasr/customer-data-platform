@@ -1,0 +1,26 @@
+## Managed by Ansible (hardening role). auditd watch rules for the events that
+## matter for intrusion detection: identity/auth changes, sudo, and edits under
+## /etc. Kept intentionally small so the log stays useful.
+
+# Authentication & accounts
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/gshadow -p wa -k identity
+-w /etc/sudoers -p wa -k privilege
+-w /etc/sudoers.d/ -p wa -k privilege
+
+# SSH & PAM config
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd
+-w /etc/pam.d/ -p wa -k pam
+
+# Anything under /etc (config tampering)
+-w /etc/ -p wa -k etc_changes
+
+# Login/logout records
+-w /var/log/lastlog -p wa -k logins
+-w /var/log/faillog -p wa -k logins
+
+# Make the config immutable until reboot (last rule).
+-e 2

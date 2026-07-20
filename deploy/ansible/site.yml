@@ -1,0 +1,9 @@
+---
+# Apply the OS baseline hardening to every host in the inventory.
+# Run with --check --diff first; keep a second SSH session open on the first
+# real apply (see README safety note).
+- name: OS baseline hardening (Phase 1)
+  hosts: all
+  become: true
+  roles:
+    - hardening
