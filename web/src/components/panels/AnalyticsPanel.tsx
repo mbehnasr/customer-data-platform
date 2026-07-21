@@ -1,5 +1,6 @@
 "use client";
 
+import { BarRow } from "@/components/charts";
 import { useState } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Button, Card, Input, SkeletonRows } from "@/components/ui";
@@ -59,29 +60,15 @@ export function AnalyticsPanel({ tenantId }: { tenantId: string }) {
         {funnel.error && <p className="mt-3 text-xs text-danger-fg">{String(funnel.error)}</p>}
         {funnel.data && (
           <div className="mt-5 space-y-3">
-            {funnel.data.steps.map((s, i) => {
-              const users = Number(s.users);
-              const width = maxUsers > 0 ? Math.max((users / maxUsers) * 100, users > 0 ? 2 : 0) : 0;
-              return (
-                <div key={i} title={`${s.eventName}: ${users} users`}>
-                  <div className="mb-1 flex items-baseline justify-between text-xs">
-                    <span className="font-medium text-ink-2">
-                      {i + 1}. {s.eventName}
-                    </span>
-                    <span className="text-ink-3">
-                      {users} users
-                      {i > 0 && ` · ${(s.conversion * 100).toFixed(0)}% of step 1`}
-                    </span>
-                  </div>
-                  <div className="h-5 rounded-r bg-surface-2">
-                    <div
-                      className="h-5 rounded-r bg-brand transition-all"
-                      style={{ width: `${width}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+            {funnel.data.steps.map((s, i) => (
+              <BarRow
+                key={i}
+                label={`${i + 1}. ${s.eventName}`}
+                value={Number(s.users)}
+                max={maxUsers}
+                hint={i > 0 ? `${(s.conversion * 100).toFixed(0)}% of step 1` : undefined}
+              />
+            ))}
           </div>
         )}
       </Card>

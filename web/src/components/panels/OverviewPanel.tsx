@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { ColumnChart } from "@/components/charts";
 import { CountUp, FadeIn, Stagger, StaggerItem } from "@/components/motion";
 import { Badge, Card, EmptyState, Skeleton, StatTile } from "@/components/ui";
 import { CampaignStatus } from "@/gen/cdp/campaign/v1/campaign_pb";
@@ -114,7 +115,16 @@ export function OverviewPanel({
                 Sources &amp; keys tab.
               </EmptyState>
             )}
-            {history.length > 0 && <VolumeChart history={history} />}
+            {history.length > 0 && (
+              <ColumnChart
+                data={history.map((m) => ({
+                  label: m.month.slice(2),
+                  value: Number(m.events),
+                  title: `${Number(m.events).toLocaleString()} events in ${m.month}`,
+                }))}
+                height={140}
+              />
+            )}
           </Card>
         </FadeIn>
 
@@ -208,32 +218,6 @@ function planHint(limit: bigint, used: number) {
   const cap = Number(limit);
   if (cap <= 0) return "unlimited plan";
   return `${Math.min(100, Math.round((used / cap) * 100))}% of plan quota`;
-}
-
-/** Monthly volume bars. Single-hue terracotta for magnitude, per DESIGN.md. */
-function VolumeChart({ history }: { history: { month: string; events: bigint }[] }) {
-  const max = Math.max(1, ...history.map((m) => Number(m.events)));
-  return (
-    <div className="flex h-36 items-end gap-3">
-      {history.map((m) => {
-        const n = Number(m.events);
-        const pct = Math.max(2, (n / max) * 100);
-        return (
-          <div key={m.month} className="flex flex-1 flex-col items-center gap-2">
-            <span className="text-[11px] tabular-nums text-ink-4">{n.toLocaleString()}</span>
-            <div className="flex w-full flex-1 items-end">
-              <div
-                className="w-full rounded-t bg-brand/80 transition-[height] duration-500 ease-out"
-                style={{ height: `${pct}%` }}
-                title={`${n.toLocaleString()} events in ${m.month}`}
-              />
-            </div>
-            <span className="text-[11px] tabular-nums text-ink-4">{m.month.slice(2)}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 function NextStep({

@@ -128,3 +128,13 @@ Flow. Two conventions matter:
   `.react-flow controls-button` and matches nothing. The rules also need to be
   scoped under `.react-flow`: the library's stylesheet is imported inside the
   component, so it lands after `globals.css` and wins at equal specificity.
+
+## Charts
+
+`components/charts.tsx` is the single source for data marks: `BarRow`
+(horizontal magnitude with a direct label), `ColumnChart` (values over time)
+and `QuotaBar` (progress toward a cap). Three surfaces previously hand-rolled
+their own bars with slightly different colours and number formatting; route new
+charts through these instead. Single-hue terracotta carries magnitude, status
+colour appears only when it *means* something (a quota nearing its cap), and
+every figure uses `tabular-nums` so columns align.

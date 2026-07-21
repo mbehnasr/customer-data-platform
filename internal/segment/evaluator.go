@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel"
@@ -73,11 +74,41 @@ func (e *Evaluator) Evaluate(ctx context.Context, seg dbgen.Segment) (int64, err
 	if err := protojson.Unmarshal(seg.Definition, def); err != nil {
 		return 0, fmt.Errorf("decode definition: %w", err)
 	}
-
-	// Candidate set: profiles matching every trait condition.
-	users, err := e.traitCandidates(ctx, seg, def.GetTraitConditions())
+	users, err := e.Match(ctx, seg.TenantID, def)
 	if err != nil {
 		return 0, err
+	}
+	if err := e.replaceMembers(ctx, seg, users); err != nil {
+		return 0, err
+	}
+	e.evaluated.Add(ctx, 1)
+	return int64(len(users)), nil
+}
+
+// Preview counts the users a definition would match, without persisting
+// membership or publishing transitions. It powers the console's live audience
+// estimate while a rule is still being edited, so an unsaved draft must never
+// have side effects.
+func (e *Evaluator) Preview(
+	ctx context.Context, tenantID uuid.UUID, def *segmentv1.SegmentDefinition,
+) (int64, error) {
+	users, err := e.Match(ctx, tenantID, def)
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(users)), nil
+}
+
+// Match resolves a definition to the set of matching user ids. Shared by
+// Evaluate and Preview so a previewed count can never diverge from what
+// evaluation would actually materialize.
+func (e *Evaluator) Match(
+	ctx context.Context, tenantID uuid.UUID, def *segmentv1.SegmentDefinition,
+) ([]string, error) {
+	// Candidate set: profiles matching every trait condition.
+	users, err := e.traitCandidates(ctx, tenantID, def.GetTraitConditions())
+	if err != nil {
+		return nil, err
 	}
 
 	// Narrow by behavior: each event condition intersects (or subtracts) the set
@@ -86,9 +117,9 @@ func (e *Evaluator) Evaluate(ctx context.Context, seg dbgen.Segment) (int64, err
 		if len(users) == 0 {
 			break
 		}
-		did, err := e.eventSet(ctx, seg.TenantID.String(), ec)
+		did, err := e.eventSet(ctx, tenantID.String(), ec)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		kept := users[:0]
 		for _, u := range users {
@@ -98,22 +129,17 @@ func (e *Evaluator) Evaluate(ctx context.Context, seg dbgen.Segment) (int64, err
 		}
 		users = kept
 	}
-
-	if err := e.replaceMembers(ctx, seg, users); err != nil {
-		return 0, err
-	}
-	e.evaluated.Add(ctx, 1)
-	return int64(len(users)), nil
+	return users, nil
 }
 
 // traitCandidates selects user_ids from profiles matching all trait conditions.
 // Conditions compile to parameterized SQL over the traits JSONB column.
 func (e *Evaluator) traitCandidates(
-	ctx context.Context, seg dbgen.Segment, conds []*segmentv1.TraitCondition,
+	ctx context.Context, tenantID uuid.UUID, conds []*segmentv1.TraitCondition,
 ) ([]string, error) {
 	var sb strings.Builder
 	sb.WriteString("SELECT user_id FROM profiles WHERE tenant_id = $1")
-	args := []any{seg.TenantID}
+	args := []any{tenantID}
 	if err := appendTraitWhere(&sb, &args, conds); err != nil {
 		return nil, err
 	}

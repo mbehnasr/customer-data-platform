@@ -20,6 +20,8 @@ import (
 // Implemented by internal/segment.Evaluator.
 type SegmentEvaluator interface {
 	Evaluate(ctx context.Context, seg dbgen.Segment) (int64, error)
+	// Preview counts matches for an unsaved definition without side effects.
+	Preview(ctx context.Context, tenantID uuid.UUID, def *segmentv1.SegmentDefinition) (int64, error)
 }
 
 // SegmentHandler implements segmentv1connect.SegmentServiceHandler.
@@ -227,4 +229,33 @@ func toSegmentPB(s dbgen.Segment) *segmentv1.Segment {
 		LastEvaluatedAt: tspb(s.LastEvaluatedAt),
 		CreatedAt:       tspb(s.CreatedAt),
 	}
+}
+
+// PreviewSegment reports how many users a definition would match right now.
+// It never writes membership or publishes transitions: the console calls this
+// on every keystroke while a rule is being edited.
+func (h *SegmentHandler) PreviewSegment(
+	ctx context.Context, req *connect.Request[segmentv1.PreviewSegmentRequest],
+) (*connect.Response[segmentv1.PreviewSegmentResponse], error) {
+	tenantID, err := uuid.Parse(req.Msg.GetTenantId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid tenant_id: %w", err))
+	}
+	if h.eval == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented,
+			errors.New("segment evaluation is not configured (CLICKHOUSE_DSN unset)"))
+	}
+	def := req.Msg.GetDefinition()
+	if len(def.GetTraitConditions()) == 0 && len(def.GetEventConditions()) == 0 {
+		// An empty rule set matches everyone; returning 0 is friendlier than a
+		// whole-tenant scan on the first keystroke.
+		return connect.NewResponse(&segmentv1.PreviewSegmentResponse{}), nil
+	}
+	n, err := h.eval.Preview(ctx, tenantID, def)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("preview segment: %w", err))
+	}
+	return connect.NewResponse(&segmentv1.PreviewSegmentResponse{
+		MatchingUsers: uint64(n), //nolint:gosec // match counts are non-negative
+	}), nil
 }

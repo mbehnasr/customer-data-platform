@@ -671,3 +671,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-21T21:23:50Z — `web/src/components/panels/OverviewPanel.tsx`
 - 2026-07-21T21:30:16Z — `scripts/screenshots.js`
 - 2026-07-21T21:46:41Z — `web/src/components/journey/JourneyCanvas.tsx`
+- 2026-07-21T22:16:26Z — `web/src/components/charts.tsx`

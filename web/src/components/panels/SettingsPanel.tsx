@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 
+import { ColumnChart, QuotaBar } from "@/components/charts";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows, Spinner, useToast } from "@/components/ui";
 import {
   useCreateMcpToken,
@@ -136,30 +137,19 @@ function PlanUsageCard({ tenantId }: { tenantId: string }) {
               </span>
               {limit > 0 && <span className="tabular-nums text-ink-4">{pct.toFixed(0)}% of quota</span>}
             </div>
-            {limit > 0 && (
-              <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-                <div
-                  className={`h-full rounded-full transition-all ${pct >= 90 ? "bg-danger-fg" : "bg-brand"}`}
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-            )}
+            {limit > 0 && <QuotaBar used={used} limit={limit} />}
           </div>
           {history.length > 1 && (
             <div>
               <p className="mb-1.5 text-xs text-ink-4">Monthly volume</p>
-              <div className="flex items-end gap-2">
-                {history.map((m) => (
-                  <div key={m.month} className="flex flex-col items-center gap-1">
-                    <div
-                      className="w-8 rounded-t bg-brand/70"
-                      style={{ height: `${Math.max(4, (Number(m.events) / maxMonth) * 48)}px` }}
-                      title={`${Number(m.events).toLocaleString()} events`}
-                    />
-                    <span className="text-[10px] tabular-nums text-ink-4">{m.month.slice(2)}</span>
-                  </div>
-                ))}
-              </div>
+              <ColumnChart
+                data={history.map((m) => ({
+                  label: m.month.slice(2),
+                  value: Number(m.events),
+                  title: `${Number(m.events).toLocaleString()} events in ${m.month}`,
+                }))}
+                height={110}
+              />
             </div>
           )}
           <p className="text-xs text-ink-4">

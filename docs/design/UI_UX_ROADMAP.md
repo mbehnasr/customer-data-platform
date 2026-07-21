@@ -55,13 +55,19 @@ Everything below respects that split. The goal is "obviously crafted," not
       preview beside the builder fed by the same compiler that builds the save
       payload. Read-only for now — editing stays in the linear builder, which
       is faster for the common few-step case. Drag-to-edit is the follow-up.
-- [ ] **Segment rule builder polish** — clearer AND/OR grouping, live estimated
-      audience size as you edit (debounced), chips for each condition.
-- [ ] **Charts consistency pass.** Funnels/retention/usage should share one
-      visual grammar: single-hue terracotta for magnitude, direct labels over
-      legends, `tabular-nums`, accessible in both themes. Keep hand-rolled SVG
-      where it's simple; adopt **Recharts** only where interaction (tooltips,
-      brushing) earns the bundle size.
+- [x] **Segment rule builder polish** — condition chips that read as a sentence
+      ("Matches users where **email** exists, and **did** checkout ≥2× in 30d")
+      plus a debounced live audience estimate. Backed by a new
+      `PreviewSegment` RPC that counts matches without saving the segment or
+      touching membership, sharing the evaluator's `Match` path so the estimate
+      can never diverge from what evaluation would materialise.
+- [x] **Charts consistency pass** — `components/charts.tsx` provides `BarRow`,
+      `ColumnChart` and `QuotaBar`; the analytics funnel, overview volume chart
+      and plan-usage chart now share one grammar (single-hue terracotta,
+      direct labels, `tabular-nums`, status colour only where it means
+      something). Still hand-rolled: these are simple magnitude comparisons,
+      and a charting library's bundle cost is only worth paying where
+      interaction earns it.
 
 ## P2 — Marketing site + landing page (`cdp-site`)
 

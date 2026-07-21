@@ -142,6 +142,25 @@ export function useEvaluateSegment(tenantId: string) {
   });
 }
 
+/**
+ * Live audience estimate for an unsaved rule set. Debounced by the caller and
+ * keyed on the definition, so TanStack Query dedupes identical drafts and the
+ * result is cached while the user edits something unrelated.
+ */
+export function useSegmentPreview(
+  tenantId: string | undefined,
+  definition: SegmentDefinitionInit,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ["segment-preview", tenantId, JSON.stringify(definition)],
+    queryFn: () => segmentClient.previewSegment({ tenantId: tenantId!, definition }),
+    enabled: Boolean(tenantId) && enabled,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev, // keep the last count visible while refetching
+  });
+}
+
 export function useCampaigns(tenantId: string | undefined) {
   return useQuery({
     queryKey: ["campaigns", tenantId],

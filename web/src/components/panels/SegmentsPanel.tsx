@@ -1,11 +1,11 @@
 "use client";
 
-import { BarChart3 } from "lucide-react";
-import { useState } from "react";
+import { BarChart3, Loader2, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows, Spinner, useToast } from "@/components/ui";
 import { type Segment, TraitOp } from "@/gen/cdp/segment/v1/segment_pb";
-import { type SegmentDefinitionInit, useCreateSegment, useDeleteSegment, useEvaluateSegment, useSegmentMembers, useSegments } from "@/lib/api";
+import { type SegmentDefinitionInit, useCreateSegment, useDeleteSegment, useEvaluateSegment, useSegmentMembers, useSegmentPreview, useSegments } from "@/lib/api";
 
 const OP_LABELS: Record<TraitOp, string> = {
   [TraitOp.UNSPECIFIED]: "?",
@@ -152,6 +152,16 @@ function SegmentRow({
   );
 }
 
+/** Debounces a value so the preview fires on a pause, not on every keystroke. */
+function useDebounced<T>(value: T, ms = 500): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return debounced;
+}
+
 function SegmentBuilder({ tenantId }: { tenantId: string }) {
   const create = useCreateSegment(tenantId);
   const [name, setName] = useState("");
@@ -159,11 +169,24 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
   const [traits, setTraits] = useState<TraitRule[]>([]);
   const [events, setEvents] = useState<EventRule[]>([]);
 
-  const submit = () => {
-    const definition: SegmentDefinitionInit = {
+  // One definition drives both the preview and the save, so the estimate can
+  // never describe a different rule set than the one you create.
+  const definition: SegmentDefinitionInit = useMemo(
+    () => ({
       traitConditions: traits.filter((t) => t.trait.trim() !== ""),
       eventConditions: events.filter((e) => e.eventName.trim() !== ""),
-    };
+    }),
+    [traits, events],
+  );
+  const conditionCount =
+    (definition.traitConditions?.length ?? 0) + (definition.eventConditions?.length ?? 0);
+  const debouncedDefinition = useDebounced(definition);
+  const preview = useSegmentPreview(tenantId, debouncedDefinition, conditionCount > 0);
+  const settling =
+    conditionCount > 0 &&
+    (preview.isFetching || JSON.stringify(debouncedDefinition) !== JSON.stringify(definition));
+
+  const submit = () => {
     create.mutate(
       { name: name.trim(), description: description.trim(), definition },
       {
@@ -289,7 +312,65 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
           ))}
         </div>
 
+        {/* Plain-language summary of the rule set: chips read as a sentence,
+            so a builder full of inputs still has a legible "what am I making". */}
+        {conditionCount > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line-2 bg-surface-2/60 px-3 py-2">
+            <span className="text-xs text-ink-3">Matches users where</span>
+            {definition.traitConditions?.map((t, i) => (
+              <span key={`t${i}`} className="flex items-center gap-1.5">
+                {i > 0 && <span className="text-xs text-ink-4">and</span>}
+                <span className="rounded bg-surface px-1.5 py-0.5 text-xs text-ink-2 ring-1 ring-line-2">
+                  <span className="font-medium text-ink">{t.trait}</span>{" "}
+                  {OP_LABELS[(t.op ?? TraitOp.EQ) as TraitOp]}
+                  {t.op !== TraitOp.EXISTS && t.value ? ` ${t.value}` : ""}
+                </span>
+              </span>
+            ))}
+            {definition.eventConditions?.map((e, i) => (
+              <span key={`e${i}`} className="flex items-center gap-1.5">
+                {(i > 0 || (definition.traitConditions?.length ?? 0) > 0) && (
+                  <span className="text-xs text-ink-4">and</span>
+                )}
+                <span className="rounded bg-surface px-1.5 py-0.5 text-xs text-ink-2 ring-1 ring-line-2">
+                  {e.negate ? "did not do " : "did "}
+                  <span className="font-medium text-ink">{e.eventName}</span>
+                  {(e.minCount ?? 0) > 1 ? ` ≥${e.minCount}×` : ""}
+                  {(e.withinDays ?? 0) > 0 ? ` in ${e.withinDays}d` : ""}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2 border-t border-line-2 pt-3">
+          {/* Live audience estimate. Preview never writes membership, so this
+              is safe to run against an unsaved draft on every pause. */}
+          <span className="flex items-center gap-1.5 text-xs text-ink-3">
+            {conditionCount === 0 ? (
+              <>
+                <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Add a condition to estimate the audience
+              </>
+            ) : settling ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                Estimating…
+              </>
+            ) : preview.error ? (
+              <span className="text-danger-fg">Estimate unavailable</span>
+            ) : (
+              <>
+                <Users className="h-3.5 w-3.5 text-brand-hover" strokeWidth={1.75} />
+                <span className="font-semibold tabular-nums text-ink">
+                  {Number(preview.data?.matchingUsers ?? 0n).toLocaleString()}
+                </span>
+                {Number(preview.data?.matchingUsers ?? 0n) === 1 ? "user matches" : "users match"}
+                {" right now"}
+              </>
+            )}
+          </span>
+          <div className="flex-1" />
           <Button
             variant="secondary"
             onClick={() => setTraits([...traits, { trait: "", op: TraitOp.EQ, value: "" }])}
@@ -304,7 +385,6 @@ function SegmentBuilder({ tenantId }: { tenantId: string }) {
           >
             + Behavior rule
           </Button>
-          <div className="flex-1" />
           <Button
             onClick={submit}
             disabled={create.isPending || !name.trim() || traits.length + events.length === 0}

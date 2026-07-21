@@ -14,6 +14,10 @@ service SegmentService {
   rpc DeleteSegment(DeleteSegmentRequest) returns (DeleteSegmentResponse);
   // EvaluateSegment recomputes membership now and returns the new count.
   rpc EvaluateSegment(EvaluateSegmentRequest) returns (EvaluateSegmentResponse);
+  // PreviewSegment counts the users a definition would match, without saving
+  // it or changing membership — it backs the console's live audience estimate
+  // while a rule is still being edited.
+  rpc PreviewSegment(PreviewSegmentRequest) returns (PreviewSegmentResponse);
   rpc ListSegmentMembers(ListSegmentMembersRequest) returns (ListSegmentMembersResponse);
 }
 
@@ -109,4 +113,12 @@ message ListSegmentMembersRequest {
 }
 message ListSegmentMembersResponse {
   repeated string user_ids = 1;
+}
+
+message PreviewSegmentRequest {
+  string tenant_id = 1;
+  SegmentDefinition definition = 2;
+}
+message PreviewSegmentResponse {
+  uint64 matching_users = 1;
 }
