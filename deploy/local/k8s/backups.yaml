@@ -1,0 +1,204 @@
+# Backups to MinIO (SECURITY_HARDENING.md Phase 3).
+#
+#   Postgres   — nightly pg_dump (custom format, compressed) of the control
+#                plane + profiles. An initContainer dumps to a shared volume;
+#                the mc container uploads. Custom format restores selectively
+#                with pg_restore.
+#   ClickHouse — native `BACKUP ... TO S3(...)`, so event data goes straight
+#                from ClickHouse to object storage without transiting a helper
+#                pod.
+#
+# Retention is enforced by `mc rm --older-than` after each upload.
+# An untested backup is a hope, not a backup: scripts/restore-drill.sh
+# restores both into scratch namespaces and compares row counts.
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: backup-credentials
+  labels: {app: cdp-backup}
+stringData:
+  # Dev values matching deploy/local/k8s/deps.yaml. In production these come
+  # from SOPS/sealed-secrets, and the S3 user is scoped to the backup bucket.
+  PGHOST: postgres
+  PGUSER: cdp
+  PGPASSWORD: cdp
+  PGDATABASE: cdp
+  S3_ENDPOINT: http://minio:9000
+  S3_ACCESS_KEY: minioadmin
+  S3_SECRET_KEY: minioadmin
+  S3_BUCKET: cdp-backups
+  CLICKHOUSE_HOST: clickhouse
+  CLICKHOUSE_USER: cdp
+  CLICKHOUSE_PASSWORD: cdp
+  RETENTION: "30d"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  labels: {app: cdp-backup}
+spec:
+  schedule: "15 2 * * *" # nightly 02:15
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: {app: cdp-backup}
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            # fsGroup makes the emptyDir group-writable by the non-root user;
+            # without it pg_dump cannot create the dump file.
+            fsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+          volumes:
+            - name: dump
+              emptyDir: {}
+            # mc stores its config under $HOME; non-root needs a writable one.
+            - name: tmp
+              emptyDir: {}
+          initContainers:
+            - name: pg-dump
+              image: postgres:16-alpine
+              imagePullPolicy: IfNotPresent
+              envFrom: [{secretRef: {name: backup-credentials}}]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  # Wait for the database to be reachable. Under NetworkPolicy
+                  # the CNI may not have programmed this pod's rules yet when an
+                  # init container starts, so the first attempts can be refused.
+                  for i in $(seq 1 30); do
+                    pg_isready -h "$PGHOST" -t 3 >/dev/null 2>&1 && break
+                    echo "waiting for $PGHOST (attempt $i)"; sleep 2
+                  done
+                  pg_isready -h "$PGHOST" -t 3 >/dev/null 2>&1 || {
+                    echo "database unreachable after 60s"; exit 1; }
+                  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+                  echo "dumping $PGDATABASE from $PGHOST"
+                  # -Fc = custom format: compressed and selectively restorable.
+                  pg_dump -Fc -f "/dump/postgres-${STAMP}.dump"
+                  echo "dump size: $(du -h /dump/postgres-${STAMP}.dump | cut -f1)"
+              resources:
+                limits: {cpu: "1", memory: 512Mi}
+                requests: {cpu: 50m, memory: 64Mi}
+              volumeMounts: [{name: dump, mountPath: /dump}]
+          containers:
+            - name: upload
+              image: minio/mc:RELEASE.2024-08-17T11-33-50Z
+              imagePullPolicy: IfNotPresent
+              envFrom: [{secretRef: {name: backup-credentials}}]
+              env:
+                - name: HOME
+                  value: /tmp
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  mc alias set store "$S3_ENDPOINT" "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
+                  mc mb --ignore-existing "store/$S3_BUCKET"
+                  mc cp /dump/*.dump "store/$S3_BUCKET/postgres/"
+                  echo "retention: pruning postgres backups older than $RETENTION"
+                  mc rm --recursive --force --older-than "$RETENTION" "store/$S3_BUCKET/postgres/" || true
+                  mc ls "store/$S3_BUCKET/postgres/"
+              resources:
+                limits: {cpu: "1", memory: 256Mi}
+                requests: {cpu: 25m, memory: 32Mi}
+              volumeMounts:
+                - {name: dump, mountPath: /dump}
+                - {name: tmp, mountPath: /tmp}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: clickhouse-backup
+  labels: {app: cdp-backup}
+spec:
+  schedule: "45 2 * * *" # nightly 02:45, after Postgres
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: {app: cdp-backup}
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: backup
+              image: clickhouse/clickhouse-server:24.8
+              imagePullPolicy: IfNotPresent
+              envFrom: [{secretRef: {name: backup-credentials}}]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  # Same CNI/NetworkPolicy race guard as the Postgres job.
+                  for i in $(seq 1 30); do
+                    clickhouse-client --host "$CLICKHOUSE_HOST" --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "SELECT 1" >/dev/null 2>&1 && break
+                    echo "waiting for $CLICKHOUSE_HOST (attempt $i)"; sleep 2
+                  done
+                  STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+                  DEST="${S3_ENDPOINT}/${S3_BUCKET}/clickhouse/events-${STAMP}.zip"
+                  echo "backing up cdp.events -> $DEST"
+                  # ClickHouse streams the backup to S3 itself.
+                  clickhouse-client --host "$CLICKHOUSE_HOST" \
+                    --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query \
+                    "BACKUP TABLE cdp.events TO S3('${DEST}', '${S3_ACCESS_KEY}', '${S3_SECRET_KEY}')"
+                  echo "clickhouse backup complete"
+              resources:
+                limits: {cpu: "1", memory: 512Mi}
+                requests: {cpu: 50m, memory: 128Mi}
+---
+# NetworkPolicy: backup jobs run under the same default-deny as everything else,
+# so they need explicit egress, and the stores need matching ingress (see the
+# additions in networkpolicies.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cdp-backup-egress
+  labels: {app: cdp-backup}
+spec:
+  podSelector:
+    matchLabels:
+      app: cdp-backup
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to:
+        - podSelector: {matchLabels: {app: postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - podSelector: {matchLabels: {app: clickhouse}}
+      ports: [{protocol: TCP, port: 9000}, {protocol: TCP, port: 8123}]
+    - to:
+        - podSelector: {matchLabels: {app: minio}}
+      ports: [{protocol: TCP, port: 9000}]

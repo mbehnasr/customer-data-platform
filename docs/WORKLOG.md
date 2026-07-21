@@ -660,3 +660,7 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-21T20:07:24Z — `docs/ops/SECURITY_HARDENING.md`
 - 2026-07-21T20:07:33Z — `docs/ops/SECURITY_HARDENING.md`
 - 2026-07-21T20:07:46Z — `docs/ops/SECURITY_HARDENING.md`
+- 2026-07-21T20:12:13Z — `deploy/local/k8s/backups.yaml`
+- 2026-07-21T20:36:39Z — `scripts/restore-drill.sh`
+- 2026-07-21T20:37:58Z — `scripts/restore-drill.sh`
+- 2026-07-21T20:41:36Z — `docs/ops/BACKUPS.md`

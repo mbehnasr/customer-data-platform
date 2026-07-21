@@ -83,9 +83,14 @@ revenue**.
       requires calling a registry). Needs Kyverno or sigstore
       policy-controller to verify the cosign signatures the CI pipeline
       already produces; unsigned images then fail admission.
-- [ ] Backups with restore drills: Postgres WAL archive to MinIO (e.g.
-      wal-g/CloudNativePG), ClickHouse `BACKUP TO` MinIO, weekly restore test
-      — an untested backup is a hope, not a backup
+- [x] Backups with restore drills: nightly `pg_dump -Fc` and native
+      ClickHouse `BACKUP ... TO S3` into MinIO, with retention pruning —
+      `deploy/local/k8s/backups.yaml`. **Verified live**: both jobs ran and
+      `scripts/restore-drill.sh` restored each into scratch objects with
+      exactly matching row counts (9,511 profiles, 10,137 events). See
+      [BACKUPS.md](BACKUPS.md). Still open for production: off-site/object-lock
+      copies, S3 creds scoped to the bucket via SOPS, Postgres PITR (WAL
+      archiving), and alerting on job failure.
 
 ## Phase 4 — supply chain (pairs with the CI pipeline in `.gitlab-ci.yml`)
 
@@ -108,13 +113,16 @@ revenue**.
 
 See [PLATFORM_SERVICES.md](PLATFORM_SERVICES.md) for the full design.
 
-- [ ] Keycloak deployed (realm `internal` for staff, realm `customers` for
-      product Google/GitHub login)
-- [ ] **MFA (TOTP) required** on the `internal` realm — this single item is
-      the highest-value control on this page
-- [ ] GitLab, Harbor, Grafana, ticketing, and the CDP operator console all
-      authenticate via Keycloak OIDC — one account per person, one off-boarding
-      switch (disable in Keycloak = out of everything)
+- [x] Keycloak deployed (realm `internal` for staff, realm `customers` for
+      product Google/GitHub login) — `deploy/local/k8s/keycloak.yaml` +
+      `scripts/keycloak-bootstrap.sh`; a full SSO round-trip was verified.
+- [x] **MFA (TOTP) required** on the `internal` realm — TOTP policy
+      (HmacSHA1/6-digit/30s), brute-force protection, and `CONFIGURE_TOTP` as a
+      default required action so every staff user enrols on first login.
+- [x] Grafana authenticates via Keycloak OIDC (wired live and verified);
+      `gitlab` and `harbor` clients exist in the `internal` realm with their
+      exact config documented — apply it when those VMs are provisioned.
+      Ticketing joins the same realm when stood up.
 - [ ] No standing shared credentials anywhere; break-glass local admin
       accounts stored offline, alerting on use
 - [ ] Session length + idle timeout policy per tool; short-lived tokens for

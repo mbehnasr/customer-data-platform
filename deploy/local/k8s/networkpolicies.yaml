@@ -246,6 +246,7 @@ spec:
         - podSelector: {matchLabels: {app: processor}}
         - podSelector: {matchLabels: {app: worker}}
         - podSelector: {matchLabels: {app: keycloak}}
+        - podSelector: {matchLabels: {app: cdp-backup}}
       ports: [{protocol: TCP, port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -261,6 +262,7 @@ spec:
     - from:
         - podSelector: {matchLabels: {app: controlplane}}
         - podSelector: {matchLabels: {app: processor}}
+        - podSelector: {matchLabels: {app: cdp-backup}}
       ports: [{protocol: TCP, port: 9000}, {protocol: TCP, port: 8123}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -307,6 +309,9 @@ spec:
   ingress:
     - from:
         - podSelector: {matchLabels: {app: processor}}
+        - podSelector: {matchLabels: {app: cdp-backup}}
+        # ClickHouse streams its own backups straight to object storage.
+        - podSelector: {matchLabels: {app: clickhouse}}
       ports: [{protocol: TCP, port: 9000}]
     # Console/API access for operators (port-forward or ingress).
     - ports: [{protocol: TCP, port: 9001}]
@@ -340,3 +345,19 @@ spec:
         - podSelector: {matchLabels: {app: grafana}}
       ports: [{protocol: TCP, port: 9090}]
     - ports: [{protocol: TCP, port: 9090}]  # operator access
+---
+# ClickHouse writes its own backups to object storage, so it needs egress to
+# MinIO. Without this, `BACKUP ... TO S3` fails under default-deny.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clickhouse-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: clickhouse
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: minio}}
+      ports: [{protocol: TCP, port: 9000}]
