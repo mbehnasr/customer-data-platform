@@ -113,3 +113,18 @@ direct labels over legends for ≤4 marks; wide tables in an `overflow-x-auto` w
   history). Regenerate them for docs and marketing rather than capturing by
   hand, so assets cannot drift from the product. The script doubles as a smoke
   test — it exits non-zero if a tab fails to render.
+
+## Journey canvas
+
+`components/journey/JourneyCanvas.tsx` draws a journey definition with React
+Flow. Two conventions matter:
+
+- **Render the real definition.** The canvas parses the stored
+  `{"start", "nodes"}` graph — the same JSON the worker executes — rather than
+  a parallel decorative model, so a diagram can never disagree with behaviour.
+- **Theme React Flow in `globals.css`, not with Tailwind arbitrary variants.**
+  Inside an arbitrary variant Tailwind treats `_` as a space, so
+  `[&_.react-flow__controls-button]` silently compiles to
+  `.react-flow controls-button` and matches nothing. The rules also need to be
+  scoped under `.react-flow`: the library's stylesheet is imported inside the
+  component, so it lands after `globals.css` and wins at equal specificity.

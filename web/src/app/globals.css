@@ -79,3 +79,31 @@
 ::selection {
   background: rgb(var(--brand-tint));
 }
+
+/* React Flow chrome (journey canvas). The library ships hard-coded light
+   colours, so its zoom controls and edge labels render as white boxes in dark
+   mode. These map them onto the semantic tokens so both themes hold.
+   Written as plain CSS because Tailwind arbitrary variants treat `_` as a
+   space, which silently mangles `.react-flow__*` selectors. */
+.react-flow .react-flow__controls-button {
+  background-color: rgb(var(--surface));
+  border-bottom-color: rgb(var(--line-2));
+  fill: rgb(var(--ink-2));
+}
+.react-flow .react-flow__controls-button:hover {
+  background-color: rgb(var(--surface-2));
+}
+.react-flow .react-flow__edge-textbg {
+  fill: rgb(var(--canvas));
+}
+.react-flow .react-flow__edge-text {
+  fill: rgb(var(--ink-3));
+  font-size: 10px;
+}
+.react-flow .react-flow__edge-path {
+  stroke: rgb(var(--line-3));
+}
+.react-flow .react-flow__handle {
+  width: 7px;
+  height: 7px;
+}

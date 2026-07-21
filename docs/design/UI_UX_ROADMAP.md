@@ -47,10 +47,14 @@ Everything below respects that split. The goal is "obviously crafted," not
 
 ## P1 — The journey/segment builders (your most demo-able screens)
 
-- [ ] **Visual journey canvas.** The builder is currently a linear step list.
-      A node graph (send → wait → branch with then/otherwise arms) is what
-      makes journeys *sell*. Use **React Flow** — purpose-built, handles pan/
-      zoom/edges. Keep the existing compile-to-node-graph JSON as the format.
+- [x] **Visual journey canvas** — `components/journey/JourneyCanvas.tsx`
+      (React Flow, dynamically imported so it stays out of the first-load
+      bundle). Renders the stored definition itself, so the diagram is exactly
+      what the worker executes. Custom send/wait/branch/end nodes on the design
+      tokens, `yes`/`no` branch arms, humanised waits ("2 days"), and a live
+      preview beside the builder fed by the same compiler that builds the save
+      payload. Read-only for now — editing stays in the linear builder, which
+      is faster for the common few-step case. Drag-to-edit is the follow-up.
 - [ ] **Segment rule builder polish** — clearer AND/OR grouping, live estimated
       audience size as you edit (debounced), chips for each condition.
 - [ ] **Charts consistency pass.** Funnels/retention/usage should share one

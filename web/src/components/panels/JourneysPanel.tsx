@@ -1,6 +1,7 @@
 "use client";
 
-import { Route } from "lucide-react";
+import { GitBranch, Route } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows } from "@/components/ui";
@@ -13,6 +14,13 @@ import {
   useSegments,
   useSetJourneyStatus,
 } from "@/lib/api";
+
+// React Flow only loads when a diagram is actually opened, keeping it out of
+// the console's first-load bundle.
+const JourneyCanvas = dynamic(() => import("@/components/journey/JourneyCanvas"), {
+  ssr: false,
+  loading: () => <div className="h-[340px] animate-pulse rounded-lg bg-surface-2" />,
+});
 
 const OP_LABELS: Record<string, string> = {
   eq: "=",
@@ -149,6 +157,7 @@ function JourneyRow({
   const setStatus = useSetJourneyStatus(tenantId);
   const remove = useDeleteJourney(tenantId);
   const [showRuns, setShowRuns] = useState(false);
+  const [showDiagram, setShowDiagram] = useState(false);
   const active = journey.status === JourneyStatus.ACTIVE;
   const chips = describeDefinition(journey.definitionJson);
   const counts = Object.entries(journey.runCounts).filter(([, n]) => n > 0);
@@ -170,6 +179,10 @@ function JourneyRow({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button variant="secondary" onClick={() => setShowDiagram((v) => !v)}>
+            <GitBranch className="h-3.5 w-3.5" strokeWidth={2} />
+            {showDiagram ? "Hide flow" : "Flow"}
+          </Button>
           <Button variant="secondary" onClick={() => setShowRuns((v) => !v)}>
             {showRuns ? "Hide runs" : "Runs"}
           </Button>
@@ -195,7 +208,15 @@ function JourneyRow({
           </Button>
         </div>
       </div>
-      {chips.length > 0 && (
+      {showDiagram && (
+        <div className="mt-3">
+          <JourneyCanvas
+            definitionJson={journey.definitionJson}
+            triggerLabel={`${journey.trigger === Trigger.ON_ENTER ? "Enters" : "Exits"} ${segmentName}`}
+          />
+        </div>
+      )}
+      {!showDiagram && chips.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {chips.map((c, i) => (
             <span key={i} className="flex items-center gap-1.5 text-xs text-ink-2">
@@ -337,11 +358,25 @@ function JourneyBuilder({ tenantId }: { tenantId: string }) {
           )}
         </div>
 
-        <StepList
-          steps={steps}
-          onChange={(s) => setSteps(s)}
-          allowBranch={!hasBranch}
-        />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <StepList steps={steps} onChange={(s) => setSteps(s)} allowBranch={!hasBranch} />
+          {/* Live preview: the same compiler that builds the payload feeds the
+              canvas, so what you see here is what gets saved and executed. */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-3">Preview</p>
+            <JourneyCanvas
+              definitionJson={compileDefinition(steps)}
+              triggerLabel={
+                segmentId
+                  ? `${trigger === Trigger.ON_ENTER ? "Enters" : "Exits"} ${
+                      segments.data?.segments.find((x) => x.id === segmentId)?.name ?? "segment"
+                    }`
+                  : "Segment transition"
+              }
+              height={320}
+            />
+          </div>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-line-2 pt-3">
           <p className="text-xs text-ink-4">
