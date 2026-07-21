@@ -20,10 +20,14 @@ spec:
         prometheus.io/port: "8092"
         prometheus.io/path: /metrics
     spec:
+      securityContext:
+{{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: worker
           image: {{ include "cdp.image" (dict "repo" .Values.worker.image "root" .) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+{{- toYaml .Values.containerSecurityContext | nindent 12 }}
           ports:
             - containerPort: 8092
           envFrom:

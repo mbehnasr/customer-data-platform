@@ -1,0 +1,128 @@
+# Admission control (SECURITY_HARDENING.md Phase 3/4) using native
+# ValidatingAdmissionPolicy (GA since k8s 1.30) — CEL evaluated in the API
+# server, so there is no extra controller, image, or webhook to run, patch, or
+# fail closed on. That matters for on-prem installs: fewer moving parts is a
+# security property, not just an ops preference.
+#
+# Cosign signature verification is the one control CEL cannot do (it requires
+# calling out to a registry) — that needs Kyverno or sigstore policy-controller;
+# see docs/ops/SECURITY_HARDENING.md.
+#
+# Scope: applies to namespaces labelled cdp-admission=enforce.
+---
+# 1. Reject mutable image tags. ":latest" (or no tag) makes deploys
+#    irreproducible and silently re-pulls unreviewed code.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cdp-disallow-latest-tag
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          c.image.contains(':') && !c.image.endsWith(':latest'))
+      message: "images must use an immutable tag (no ':latest', no untagged images)"
+      reason: Invalid
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cdp-disallow-latest-tag
+spec:
+  policyName: cdp-disallow-latest-tag
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        cdp-admission: enforce
+---
+# 2. Require CPU/memory limits. An unbounded pod can starve the node that also
+#    runs the event pipeline — availability is a security property here.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cdp-require-resource-limits
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.limits) &&
+          has(c.resources.limits.memory) && has(c.resources.limits.cpu))
+      message: "every container must set resources.limits.cpu and resources.limits.memory"
+      reason: Invalid
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cdp-require-resource-limits
+spec:
+  policyName: cdp-require-resource-limits
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        cdp-admission: enforce
+---
+# 3. Enforce the hardened pod security contract. Our services are FROM scratch
+#    binaries: they need no root, no privilege escalation, and no capabilities.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: cdp-require-hardened-securitycontext
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.securityContext) &&
+          has(c.securityContext.allowPrivilegeEscalation) &&
+          c.securityContext.allowPrivilegeEscalation == false)
+      message: "containers must set securityContext.allowPrivilegeEscalation=false"
+      reason: Invalid
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.securityContext) && has(c.securityContext.capabilities) &&
+          has(c.securityContext.capabilities.drop) &&
+          c.securityContext.capabilities.drop.exists(d, d == 'ALL'))
+      message: "containers must drop ALL capabilities"
+      reason: Invalid
+    - expression: >-
+        (has(object.spec.securityContext) && has(object.spec.securityContext.runAsNonRoot) &&
+         object.spec.securityContext.runAsNonRoot == true) ||
+        object.spec.containers.all(c,
+          has(c.securityContext) && has(c.securityContext.runAsNonRoot) &&
+          c.securityContext.runAsNonRoot == true)
+      message: "pods must run as non-root (runAsNonRoot=true)"
+      reason: Invalid
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: cdp-require-hardened-securitycontext
+spec:
+  policyName: cdp-require-hardened-securitycontext
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        cdp-admission: enforce

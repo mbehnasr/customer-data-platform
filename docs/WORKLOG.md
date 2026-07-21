@@ -654,3 +654,9 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-21T17:06:59Z — `docs/ops/PLATFORM_SERVICES.md`
 - 2026-07-21T17:07:20Z — `docs/ops/PLATFORM_SERVICES.md`
 - 2026-07-21T17:07:39Z — `CLAUDE.md`
+- 2026-07-21T19:59:45Z — `deploy/local/k8s/networkpolicies.yaml`
+- 2026-07-21T20:03:09Z — `deploy/helm/cdp/templates/networkpolicy.yaml`
+- 2026-07-21T20:04:28Z — `deploy/local/k8s/admission-policies.yaml`
+- 2026-07-21T20:07:24Z — `docs/ops/SECURITY_HARDENING.md`
+- 2026-07-21T20:07:33Z — `docs/ops/SECURITY_HARDENING.md`
+- 2026-07-21T20:07:46Z — `docs/ops/SECURITY_HARDENING.md`

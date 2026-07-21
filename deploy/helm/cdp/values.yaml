@@ -81,3 +81,67 @@ worker:
   image: worker
   replicas: 1
   group: cdp-worker
+
+# Zero-trust network policies (docs/ops/SECURITY_HARDENING.md Phase 2).
+# Requires a CNI that enforces NetworkPolicy (Calico/Cilium/kube-router; k3s
+# enforces out of the box). Verify enforcement before relying on it.
+networkPolicy:
+  enabled: false
+  # Namespace Prometheus runs in (allowed to scrape processor/worker metrics).
+  monitoringNamespace: monitoring
+  # Pod + service CIDRs, excluded from the worker's internet egress rule.
+  clusterCIDRs:
+    - 10.42.0.0/16
+    - 10.43.0.0/16
+  providerEgressPorts: [443, 587, 465, 25]
+  # Where each data store lives: podLabels for in-cluster deps, cidrs for
+  # external/managed stores (RDS, managed Kafka, S3, …). Both may be set.
+  dataStores:
+    postgres:
+      podLabels: {app: postgres}
+      cidrs: []
+      ports: [5432]
+    clickhouse:
+      podLabels: {app: clickhouse}
+      cidrs: []
+      ports: [9000, 8123]
+    redis:
+      podLabels: {app: redis}
+      cidrs: []
+      ports: [6379]
+    redpanda:
+      podLabels: {app: redpanda}
+      cidrs: []
+      ports: [9092]
+    minio:
+      podLabels: {app: minio}
+      cidrs: []
+      ports: [9000]
+  # Which stores each service may reach. Keep these minimal.
+  dependencies:
+    gateway: [postgres, redis, redpanda]
+    controlplane: [postgres, clickhouse, redis, redpanda]
+    processor: [postgres, clickhouse, redpanda, minio]
+    worker: [postgres, redpanda]
+  # Control-plane egress to the OIDC issuer, when SSO is enabled.
+  oidcEgress:
+    enabled: false
+    podLabels: {app: keycloak}
+    cidrs: []
+    ports: [8080, 443]
+
+# Hardened pod security contract. Our services are FROM scratch static binaries:
+# no root, no privilege escalation, no capabilities, read-only rootfs.
+# Enforced at admission by deploy/local/k8s/admission-policies.yaml.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop: [ALL]

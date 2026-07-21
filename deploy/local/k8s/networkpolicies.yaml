@@ -1,0 +1,342 @@
+# Zero-trust network policies (SECURITY_HARDENING.md Phase 2).
+#
+# Design: default-deny both directions, then explicit allows.
+#   * Data stores (postgres, clickhouse, redis, redpanda, minio, mailhog) accept
+#     traffic ONLY from the specific services that use them — a compromised
+#     Grafana or Keycloak cannot reach the profile database or the event store.
+#   * App services stay reachable on their own port (they are the front door)
+#     but may only egress to their declared dependencies, which is what limits
+#     lateral movement and data exfiltration.
+#   * Every pod needs DNS; that is granted centrally below. Forgetting it is the
+#     classic NetworkPolicy failure (connections fail with a DNS error, not a
+#     connection error).
+#
+# Enforcement was verified on this cluster: with an egress policy in place a
+# probe pod reached an allowed service and was refused by a non-allowed one.
+---
+# 1. Default deny everything, both directions, for every pod in the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# 2. Every pod may resolve DNS (kube-system CoreDNS).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+# 3. Prometheus may scrape the annotated metrics ports and query the kube API
+#    for pod discovery.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {}
+      ports:
+        - {protocol: TCP, port: 8080}   # gateway
+        - {protocol: TCP, port: 8090}   # controlplane
+        - {protocol: TCP, port: 8091}   # processor metrics
+        - {protocol: TCP, port: 8092}   # worker metrics
+    # kube API for kubernetes_sd_configs pod discovery.
+    - to:
+        - ipBlock: {cidr: 10.43.0.1/32}
+      ports:
+        - {protocol: TCP, port: 443}
+---
+# 4. Ingestion gateway: public front door; talks to Redis, Redpanda, Postgres.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway
+spec:
+  podSelector:
+    matchLabels:
+      app: gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - podSelector: {matchLabels: {app: redis}}
+      ports: [{protocol: TCP, port: 6379}]
+    - to:
+        - podSelector: {matchLabels: {app: redpanda}}
+      ports: [{protocol: TCP, port: 9092}]
+---
+# 5. Control plane: admin RPCs + SSE tap; needs every store plus Keycloak.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: controlplane
+spec:
+  podSelector:
+    matchLabels:
+      app: controlplane
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8090}
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - podSelector: {matchLabels: {app: clickhouse}}
+      ports: [{protocol: TCP, port: 9000}, {protocol: TCP, port: 8123}]
+    - to:
+        - podSelector: {matchLabels: {app: redpanda}}
+      ports: [{protocol: TCP, port: 9092}]
+    - to:
+        - podSelector: {matchLabels: {app: redis}}
+      ports: [{protocol: TCP, port: 6379}]
+    - to:
+        - podSelector: {matchLabels: {app: keycloak}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+# 6. Processor: bus consumer; writes profiles, events, and the raw archive.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: processor
+spec:
+  podSelector:
+    matchLabels:
+      app: processor
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: prometheus}}
+      ports: [{protocol: TCP, port: 8091}]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: redpanda}}
+      ports: [{protocol: TCP, port: 9092}]
+    - to:
+        - podSelector: {matchLabels: {app: postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - podSelector: {matchLabels: {app: clickhouse}}
+      ports: [{protocol: TCP, port: 9000}, {protocol: TCP, port: 8123}]
+    - to:
+        - podSelector: {matchLabels: {app: minio}}
+      ports: [{protocol: TCP, port: 9000}]
+---
+# 7. Worker: campaigns + journeys. Needs Postgres/Redpanda, the local mail
+#    catcher, and the public internet for tenant messaging providers
+#    (SendGrid/Twilio/Telegram/SMTP) — cluster ranges are excluded so this is
+#    an egress-to-internet allowance, not a lateral-movement path.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: worker
+spec:
+  podSelector:
+    matchLabels:
+      app: worker
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: prometheus}}
+      ports: [{protocol: TCP, port: 8092}]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - podSelector: {matchLabels: {app: redpanda}}
+      ports: [{protocol: TCP, port: 9092}]
+    - to:
+        - podSelector: {matchLabels: {app: mailhog}}
+      ports: [{protocol: TCP, port: 1025}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.42.0.0/16, 10.43.0.0/16]
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 587}
+        - {protocol: TCP, port: 465}
+        - {protocol: TCP, port: 25}
+---
+# 8. Keycloak: its own database, plus the internet to broker Google/GitHub.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keycloak
+spec:
+  podSelector:
+    matchLabels:
+      app: keycloak
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.42.0.0/16, 10.43.0.0/16]
+      ports: [{protocol: TCP, port: 443}]
+---
+# 9. Grafana: dashboards from Prometheus, SSO against Keycloak.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana
+spec:
+  podSelector:
+    matchLabels:
+      app: grafana
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 3000}
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: prometheus}}
+      ports: [{protocol: TCP, port: 9090}]
+    - to:
+        - podSelector: {matchLabels: {app: keycloak}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+# 10-15. Data stores: ingress allow-lists only. These are the crown jewels —
+#        profiles, events, credentials, the raw archive.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: gateway}}
+        - podSelector: {matchLabels: {app: controlplane}}
+        - podSelector: {matchLabels: {app: processor}}
+        - podSelector: {matchLabels: {app: worker}}
+        - podSelector: {matchLabels: {app: keycloak}}
+      ports: [{protocol: TCP, port: 5432}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clickhouse
+spec:
+  podSelector:
+    matchLabels:
+      app: clickhouse
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: controlplane}}
+        - podSelector: {matchLabels: {app: processor}}
+      ports: [{protocol: TCP, port: 9000}, {protocol: TCP, port: 8123}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: gateway}}
+        - podSelector: {matchLabels: {app: controlplane}}
+      ports: [{protocol: TCP, port: 6379}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redpanda
+spec:
+  podSelector:
+    matchLabels:
+      app: redpanda
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: gateway}}
+        - podSelector: {matchLabels: {app: controlplane}}
+        - podSelector: {matchLabels: {app: processor}}
+        - podSelector: {matchLabels: {app: worker}}
+      ports: [{protocol: TCP, port: 9092}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: minio
+spec:
+  podSelector:
+    matchLabels:
+      app: minio
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: processor}}
+      ports: [{protocol: TCP, port: 9000}]
+    # Console/API access for operators (port-forward or ingress).
+    - ports: [{protocol: TCP, port: 9001}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mailhog
+spec:
+  podSelector:
+    matchLabels:
+      app: mailhog
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: worker}}
+      ports: [{protocol: TCP, port: 1025}]
+    - ports: [{protocol: TCP, port: 8025}]  # web UI
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: grafana}}
+      ports: [{protocol: TCP, port: 9090}]
+    - ports: [{protocol: TCP, port: 9090}]  # operator access

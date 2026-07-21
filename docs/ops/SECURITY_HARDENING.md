@@ -39,10 +39,16 @@ revenue**.
 - [ ] **Nothing internal on the public internet.** Public = console + gateway
       + marketing site behind the ingress with TLS. GitLab/Harbor/Grafana/
       Keycloak admin/ticketing = mesh + SSO only
-- [ ] Kubernetes **NetworkPolicies, default-deny** per namespace; explicit
+- [x] Kubernetes **NetworkPolicies, default-deny** per namespace; explicit
       allows: gateway→Redpanda/Redis, processor→stores, worker→Postgres+egress
       to provider APIs, controlplane→stores; deny everything else including
-      most egress
+      most egress — `deploy/local/k8s/networkpolicies.yaml` (dev) and the Helm
+      chart's `networkPolicy.enabled` (prod, with `dataStores` configurable by
+      pod label or CIDR for managed stores). **Enforcement verified on k3d**:
+      an unauthorized pod is refused by Postgres/ClickHouse/Redis/Redpanda/
+      MinIO while the full ingest→profile pipeline keeps working. Note every
+      egress policy must allow DNS to kube-system or connections fail to
+      *resolve* rather than to connect.
 - [ ] Separate namespaces (and node pools if possible): `cdp`, `data`,
       `platform` (Keycloak/ticketing), `observability`
 - [ ] cert-manager: TLS everywhere, including in-mesh services; internal CA
@@ -55,16 +61,28 @@ revenue**.
 
 - [ ] RBAC least-privilege: no `cluster-admin` for humans day-to-day; per-app
       ServiceAccounts with `automountServiceAccountToken: false` where unused
-- [ ] Pod Security Standards `restricted` on app namespaces (runAsNonRoot,
-      no privilege escalation, seccomp RuntimeDefault, read-only rootfs —
-      our scratch images already comply; declare it)
+- [x] Hardened pod security contract **declared and enforced**: the chart sets
+      `podSecurityContext` / `containerSecurityContext` (runAsNonRoot as UID
+      65532, no privilege escalation, all capabilities dropped, seccomp
+      RuntimeDefault, read-only rootfs) on all four services. **Verified live**:
+      the gateway runs non-root with a read-only rootfs and still ingests.
 - [ ] Secrets: move from raw k8s Secrets in values to **SOPS-encrypted (age)
       in git** or sealed-secrets; etcd encryption-at-rest enabled;
       `SECRETS_KEY`/`DATABASE_URL` never in plain values files
 - [ ] kube-bench (CIS k8s) + kube-audit logging to Loki; alert on exec into
       prod pods and secret reads
-- [ ] Admission control: **Kyverno** — require signed images (Phase 4),
-      disallow `:latest`, require resource limits, block privileged pods
+- [x] Admission control via **native ValidatingAdmissionPolicy** (GA in k8s
+      1.30+): disallow `:latest`/untagged images, require CPU+memory limits,
+      require the hardened securityContext — `deploy/local/k8s/admission-policies.yaml`,
+      applied to namespaces labelled `cdp-admission=enforce`. Chosen over
+      Kyverno for these rules because CEL runs *in the API server*: no extra
+      controller, image, or webhook to run and patch — fewer moving parts is
+      itself a security property on-prem. **Verified live**: each policy denies
+      its own violation in isolation and a compliant pod is admitted.
+- [ ] **Image signature verification** — the one control CEL cannot do (it
+      requires calling a registry). Needs Kyverno or sigstore
+      policy-controller to verify the cosign signatures the CI pipeline
+      already produces; unsigned images then fail admission.
 - [ ] Backups with restore drills: Postgres WAL archive to MinIO (e.g.
       wal-g/CloudNativePG), ClickHouse `BACKUP TO` MinIO, weekly restore test
       — an untested backup is a hope, not a backup

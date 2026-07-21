@@ -1,0 +1,125 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+# Zero-trust network policies (docs/ops/SECURITY_HARDENING.md Phase 2).
+# Default-deny both directions, then explicit allows per service. Data-store
+# destinations are configurable: in-cluster deps are matched by pod label,
+# external/managed stores by CIDR (set networkPolicy.dataStoreCIDRs).
+#
+# NOTE: your CNI must enforce NetworkPolicy (Calico/Cilium/kube-router; k3s
+# enforces it out of the box). Verify enforcement before relying on it.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cdp-default-deny-all
+  labels:
+    app.kubernetes.io/part-of: cdp
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Every pod must be able to resolve DNS — omitting this is the classic
+# NetworkPolicy failure (traffic fails to resolve, not to connect).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cdp-allow-dns-egress
+  labels:
+    app.kubernetes.io/part-of: cdp
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+{{- range $svc := list "gateway" "controlplane" "processor" "worker" }}
+{{- if (index $.Values $svc).enabled }}
+{{- $deps := index $np.dependencies $svc }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cdp-{{ $svc }}
+  labels:
+    app: {{ $svc }}
+    app.kubernetes.io/part-of: cdp
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ $svc }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    {{- if eq $svc "gateway" }}
+    # Public ingestion endpoint.
+    - ports:
+        - {protocol: TCP, port: {{ $.Values.gateway.port }}}
+    {{- else if eq $svc "controlplane" }}
+    # Console + admin RPCs.
+    - ports:
+        - {protocol: TCP, port: {{ $.Values.controlplane.port }}}
+    {{- else }}
+    # Bus consumers expose only metrics; scraping comes from the monitoring ns.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.monitoringNamespace }}
+      ports:
+        - {protocol: TCP, port: {{ if eq $svc "processor" }}8091{{ else }}8092{{ end }}}
+    {{- end }}
+  egress:
+    {{- range $dep := $deps }}
+    {{- $store := index $np.dataStores $dep }}
+    - to:
+        {{- if $store.podLabels }}
+        - podSelector:
+            matchLabels:
+{{ toYaml $store.podLabels | indent 14 }}
+        {{- end }}
+        {{- range $cidr := $store.cidrs }}
+        - ipBlock:
+            cidr: {{ $cidr }}
+        {{- end }}
+      ports:
+        {{- range $p := $store.ports }}
+        - {protocol: TCP, port: {{ $p }}}
+        {{- end }}
+    {{- end }}
+    {{- if eq $svc "worker" }}
+    # Tenant messaging providers (SendGrid/Twilio/Telegram/SMTP) live on the
+    # public internet; cluster ranges are excluded so this is not a lateral
+    # movement path.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+{{ toYaml $np.clusterCIDRs | indent 14 }}
+      ports:
+        {{- range $p := $np.providerEgressPorts }}
+        - {protocol: TCP, port: {{ $p }}}
+        {{- end }}
+    {{- end }}
+    {{- if and (eq $svc "controlplane") $np.oidcEgress.enabled }}
+    # OIDC/SSO issuer (Keycloak or an external IdP).
+    - to:
+        {{- range $cidr := $np.oidcEgress.cidrs }}
+        - ipBlock:
+            cidr: {{ $cidr }}
+        {{- end }}
+        {{- if $np.oidcEgress.podLabels }}
+        - podSelector:
+            matchLabels:
+{{ toYaml $np.oidcEgress.podLabels | indent 14 }}
+        {{- end }}
+      ports:
+        {{- range $p := $np.oidcEgress.ports }}
+        - {protocol: TCP, port: {{ $p }}}
+        {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

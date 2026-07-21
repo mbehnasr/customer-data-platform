@@ -20,10 +20,14 @@ spec:
         prometheus.io/port: {{ .Values.controlplane.port | quote }}
         prometheus.io/path: /metrics
     spec:
+      securityContext:
+{{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: controlplane
           image: {{ include "cdp.image" (dict "repo" .Values.controlplane.image "root" .) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+{{- toYaml .Values.containerSecurityContext | nindent 12 }}
           ports:
             - containerPort: {{ .Values.controlplane.port }}
           envFrom:
