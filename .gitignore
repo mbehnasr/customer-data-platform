@@ -44,3 +44,6 @@ graphify-out/
 /gateway
 /licensegen
 sdk/kotlin/.gradle/
+
+# Generated product screenshots (reproduce with: node scripts/screenshots.js)
+docs/assets/screenshots/

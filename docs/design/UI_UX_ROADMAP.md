@@ -25,22 +25,22 @@ Everything below respects that split. The goal is "obviously crafted," not
 
 ## P0 — Highest impact per hour
 
-- [ ] **Add an icon set — `lucide-react`.** The console currently ships *zero*
+- [x] **Add an icon set — `lucide-react`.** The console currently ships *zero*
       icons, which is the single biggest reason it reads as plain. Icons on
       tabs, empty states, buttons, and status badges. Stroke 1.5–2px to match
       the type weight; never icon-only for destructive actions.
-- [ ] **Add motion — `motion` (formerly Framer Motion).** See the motion
+- [x] **Add motion — `motion` (formerly Framer Motion).** See the motion
       section below for exactly where. Must respect `prefers-reduced-motion`.
-- [ ] **Design the empty states properly.** Every tab's first-run view is a
+- [x] **Design the empty states properly.** (Segments, Campaigns, Journeys, Audit, Settings, Overview done; remaining panels follow the same pattern.) Every tab's first-run view is a
       new user's first impression. Each gets a small brand-palette spot
       illustration (custom SVG), one line of guidance, and the primary action.
       Segments/Journeys/Campaigns matter most.
-- [ ] **A real dashboard as the console landing view.** Today the first screen
+- [x] **A real dashboard as the console landing view.** Today the first screen
       is "Sources & keys" — a config page. Replace with an overview: events
       today (sparkline), active segments, campaigns sending, recent deliveries,
       pipeline health. This is the "main path" visual upgrade with the highest
       payoff.
-- [ ] **Automated product screenshots via Playwright.** We already drive the
+- [x] **Automated product screenshots** (`scripts/screenshots.js`, puppeteer-core — reused the existing headless-Chrome setup rather than adding Playwright). We already drive the
       console headlessly. Script it to capture the key screens in light + dark
       at 2×, and commit them as the source for the landing page and docs. Means
       marketing images can never drift from the product.

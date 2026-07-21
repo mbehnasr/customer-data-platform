@@ -2,6 +2,7 @@
 
 import {
   type ButtonHTMLAttributes,
+  type ComponentType,
   createContext,
   type InputHTMLAttributes,
   type ReactNode,
@@ -99,11 +100,54 @@ export function Spinner({ className = "" }: { className?: string }) {
 }
 
 // EmptyState is the designed "no data yet" affordance: guidance + optional action.
-export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function EmptyState({
+  children,
+  action,
+  icon: Icon,
+  title,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+  /** A lucide icon component, e.g. `icon={Users}`. */
+  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
+  title?: string;
+}) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line p-6 text-center">
-      <p className="text-sm text-ink-3">{children}</p>
-      {action}
+    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line px-6 py-8 text-center">
+      {Icon && (
+        // Soft brand-tinted disc keeps the empty state feeling designed rather
+        // than broken, without competing with real content.
+        <span className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-brand-tint text-brand-hover">
+          <Icon className="h-5 w-5" strokeWidth={1.75} />
+        </span>
+      )}
+      {title && <p className="text-sm font-medium text-ink">{title}</p>}
+      <p className="max-w-sm text-sm text-ink-3">{children}</p>
+      {action && <div className="mt-1">{action}</div>}
+    </div>
+  );
+}
+
+/** Headline metric for the overview dashboard. */
+export function StatTile({
+  label,
+  icon: Icon,
+  children,
+  hint,
+}: {
+  label: string;
+  icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
+  children: ReactNode;
+  hint?: ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4 shadow-sm transition-colors duration-150 hover:border-line-3">
+      <div className="flex items-center gap-2 text-ink-3">
+        {Icon && <Icon className="h-4 w-4" strokeWidth={1.75} />}
+        <span className="text-xs font-medium uppercase tracking-wider">{label}</span>
+      </div>
+      <div className="mt-2 text-2xl font-semibold tracking-tight text-ink">{children}</div>
+      {hint && <div className="mt-1 text-xs text-ink-4">{hint}</div>}
     </div>
   );
 }

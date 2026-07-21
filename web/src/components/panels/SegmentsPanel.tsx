@@ -1,5 +1,6 @@
 "use client";
 
+import { BarChart3 } from "lucide-react";
 import { useState } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows, Spinner, useToast } from "@/components/ui";
@@ -28,7 +29,7 @@ export function SegmentsPanel({ tenantId }: { tenantId: string }) {
       <Card title="Segments">
         {segments.isLoading && <SkeletonRows rows={3} />}
         {segments.data?.segments.length === 0 && (
-          <EmptyState>
+          <EmptyState icon={BarChart3} title="No segments yet">
             No segments yet — define one below; membership recomputes every minute.
           </EmptyState>
         )}

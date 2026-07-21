@@ -89,3 +89,27 @@ direct labels over legends for ≤4 marks; wide tables in an `overflow-x-auto` w
 - **Panels** — every tab lives in `components/panels/<Name>Panel.tsx`;
   `app/page.tsx` only holds login, the shell, and tab routing. New tabs get their
   own panel file.
+
+## Icons, motion, and generated screenshots (P0 of the UI/UX roadmap)
+
+- **Icons** — `lucide-react`, stroke `1.75`, `h-4 w-4` inline with text. Always
+  paired with a label; never icon-only for a destructive action. Tabs, empty
+  states, and stat tiles carry them.
+- **Motion** — everything animated goes through `src/components/motion.tsx`
+  (`FadeIn`, `Stagger`/`StaggerItem`, `CountUp`, `useTransition`). Those hooks
+  read `prefers-reduced-motion` centrally and collapse durations to zero, so a
+  caller cannot forget it. Motion marks *arrivals* — a panel opening, a live
+  event, a toast. `CountUp` animates on first render only: the console polls,
+  and a number that re-animates on every refetch reads as instability.
+- **`EmptyState`** takes `icon` and `title`. A first-run screen is a user's
+  first impression; a bare "no data" line is a wasted one.
+- **`StatTile`** is the overview metric primitive.
+- **Overview tab** is the landing view. The console used to open on
+  "Sources & keys" — a config page that says nothing about whether the platform
+  is working.
+- **Screenshots** — `node scripts/screenshots.js` drives the real console and
+  writes light+dark 2x captures to `docs/assets/screenshots/` (gitignored:
+  they are regenerable, and committing them on every UI tweak would bloat
+  history). Regenerate them for docs and marketing rather than capturing by
+  hand, so assets cannot drift from the product. The script doubles as a smoke
+  test — it exits non-zero if a tab fails to render.

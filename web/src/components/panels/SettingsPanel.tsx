@@ -1,5 +1,6 @@
 "use client";
 
+import { Plug } from "lucide-react";
 import { useState } from "react";
 
 import { timestampDate } from "@bufbuild/protobuf/wkt";
@@ -245,7 +246,7 @@ function McpTokensCard({ tenantId }: { tenantId: string }) {
       </p>
       {tokens.isLoading && <SkeletonRows rows={2} />}
       {tokens.data?.tokens.length === 0 && (
-        <EmptyState>No tokens yet — mint one below to connect an assistant.</EmptyState>
+        <EmptyState icon={Plug} title="Nothing configured yet">No tokens yet — mint one below to connect an assistant.</EmptyState>
       )}
       <ul className="space-y-2.5">
         {tokens.data?.tokens.map((t) => (

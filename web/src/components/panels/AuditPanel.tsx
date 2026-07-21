@@ -1,5 +1,6 @@
 "use client";
 
+import { ScrollText } from "lucide-react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Card, EmptyState, SkeletonRows } from "@/components/ui";
 import { useAuditLog } from "@/lib/api";
@@ -10,7 +11,7 @@ export function AuditPanel({ tenantId }: { tenantId: string }) {
     <Card title="Audit log">
       {audit.isLoading && <SkeletonRows rows={5} />}
       {audit.data?.entries.length === 0 && (
-        <EmptyState>No recorded actions yet — mutations appear here as they happen.</EmptyState>
+        <EmptyState icon={ScrollText} title="No activity yet">No recorded actions yet — mutations appear here as they happen.</EmptyState>
       )}
       <ul className="divide-y divide-line-2">
         {audit.data?.entries.map((e, i) => (

@@ -1,11 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
+
+import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  KeyRound,
+  LayoutDashboard,
+  LineChart,
+  Megaphone,
+  Route,
+  ScrollText,
+  Settings,
+  Users,
+} from "lucide-react";
 
 import { AnalyticsPanel } from "@/components/panels/AnalyticsPanel";
 import { AuditPanel } from "@/components/panels/AuditPanel";
 import { CampaignsPanel } from "@/components/panels/CampaignsPanel";
 import { ComputedTraitsPanel } from "@/components/panels/ComputedTraitsPanel";
+import { OverviewPanel } from "@/components/panels/OverviewPanel";
 import { JourneysPanel } from "@/components/panels/JourneysPanel";
 import { LivePanel } from "@/components/panels/LivePanel";
 import { OnboardingWizard } from "@/components/panels/OnboardingWizard";
@@ -15,12 +30,14 @@ import { SegmentsPanel } from "@/components/panels/SegmentsPanel";
 import { SettingsPanel } from "@/components/panels/SettingsPanel";
 import { SourcesPanel } from "@/components/panels/SourcesPanel";
 import { ThemeToggle } from "@/components/theme";
+import { FadeIn } from "@/components/motion";
 import { Badge, Button, Card, Input } from "@/components/ui";
 import { type Tenant } from "@/gen/cdp/admin/v1/admin_pb";
 import { useCreateTenant, useEventSchemas, useTenants } from "@/lib/api";
 import { type Me, useAuthConfig, useLogin, useLogout, useMe, useSignup } from "@/lib/auth";
 
 const TABS = [
+  "Overview",
   "Sources & keys",
   "Event catalog",
   "Profiles",
@@ -33,6 +50,22 @@ const TABS = [
   "Settings",
 ] as const;
 type Tab = (typeof TABS)[number];
+
+// One icon per tab — the console shipped with none, which is the main reason
+// it read as plain. Icons are paired with labels, never used alone.
+const TAB_ICONS: Record<Tab, ComponentType<{ className?: string; strokeWidth?: number }>> = {
+  Overview: LayoutDashboard,
+  "Sources & keys": KeyRound,
+  "Event catalog": BookOpen,
+  Profiles: Users,
+  Segments: BarChart3,
+  Campaigns: Megaphone,
+  Journeys: Route,
+  Live: Activity,
+  Analytics: LineChart,
+  Audit: ScrollText,
+  Settings: Settings,
+};
 
 export default function Home() {
   const me = useMe();
@@ -184,7 +217,7 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
   const tenants = useTenants(!isTenantUser);
   const logout = useLogout(me.kind);
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("Sources & keys");
+  const [tab, setTab] = useState<Tab>("Overview");
   // Onboarding: shown right after signup (carrying the one-time key), or for
   // tenant users whose catalog is still empty.
   const schemas = useEventSchemas(isTenantUser ? me.tenantId : undefined);
@@ -236,7 +269,7 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
             onSelect={setSelected}
           />
         )}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {showOnboarding && selectedTenant && (
             <OnboardingWizard
               tenantId={selectedTenant.id}
@@ -246,21 +279,29 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
           )}
           {selectedTenant ? (
             <>
-              <div className="flex gap-1 rounded-xl border border-line bg-surface p-1 shadow-sm">
-                {TABS.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTab(t)}
-                    className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                      tab === t
-                        ? "bg-brand-tint text-brand-hover"
-                        : "text-ink-2 hover:bg-surface-2"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
+              <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {TABS.map((t) => {
+                  const Icon = TAB_ICONS[t];
+                  return (
+                    <button
+                      key={t}
+                      onClick={() => setTab(t)}
+                      className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition duration-150 ${
+                        tab === t
+                          ? "bg-brand-tint text-brand-hover"
+                          : "text-ink-2 hover:bg-surface-2"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      <span>{t}</span>
+                    </button>
+                  );
+                })}
               </div>
+              <FadeIn key={tab}>
+              {tab === "Overview" && (
+                <OverviewPanel tenantId={selectedTenant.id} onNavigate={(t) => setTab(t as Tab)} />
+              )}
               {tab === "Sources & keys" && <SourcesPanel tenant={selectedTenant} />}
               {tab === "Event catalog" && <SchemasPanel tenantId={selectedTenant.id} />}
               {tab === "Profiles" && (
@@ -276,6 +317,7 @@ function Console({ me, signupKey }: { me: Me; signupKey: string | null }) {
               {tab === "Analytics" && <AnalyticsPanel tenantId={selectedTenant.id} />}
               {tab === "Audit" && <AuditPanel tenantId={selectedTenant.id} />}
               {tab === "Settings" && <SettingsPanel tenantId={selectedTenant.id} />}
+              </FadeIn>
             </>
           ) : (
             <Card>

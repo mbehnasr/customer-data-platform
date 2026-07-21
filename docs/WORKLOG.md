@@ -667,3 +667,6 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-21T20:47:40Z — `deploy/ansible/requirements.yml`
 - 2026-07-21T21:02:31Z — `docs/ops/PROVISIONING.md`
 - 2026-07-21T21:16:43Z — `docs/design/UI_UX_ROADMAP.md`
+- 2026-07-21T21:22:33Z — `web/src/components/motion.tsx`
+- 2026-07-21T21:23:50Z — `web/src/components/panels/OverviewPanel.tsx`
+- 2026-07-21T21:30:16Z — `scripts/screenshots.js`

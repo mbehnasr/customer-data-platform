@@ -1,5 +1,6 @@
 "use client";
 
+import { Megaphone } from "lucide-react";
 import { useState } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows } from "@/components/ui";
@@ -26,8 +27,8 @@ export function CampaignsPanel({ tenantId }: { tenantId: string }) {
       <Card title="Campaigns">
         {campaigns.isLoading && <SkeletonRows rows={3} />}
         {campaigns.data?.campaigns.length === 0 && (
-          <EmptyState>
-            No campaigns yet — create one below; it fires when users enter or exit a segment.
+          <EmptyState icon={Megaphone} title="No campaigns yet">
+            Create one below — it fires when a user enters or exits a segment.
           </EmptyState>
         )}
         <ul className="space-y-2.5">

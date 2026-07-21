@@ -1,5 +1,6 @@
 "use client";
 
+import { Route } from "lucide-react";
 import { useState } from "react";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows } from "@/components/ui";
@@ -120,9 +121,9 @@ export function JourneysPanel({ tenantId }: { tenantId: string }) {
       <Card title="Journeys">
         {journeys.isLoading && <SkeletonRows rows={3} />}
         {journeys.data?.journeys.length === 0 && (
-          <EmptyState>
-            No journeys yet — build one below. A journey walks each user through send, wait, and
-            branch steps after a segment transition.
+          <EmptyState icon={Route} title="No journeys yet">
+            Build one below. A journey walks each user through send, wait, and branch
+            steps after a segment transition.
           </EmptyState>
         )}
         <ul className="space-y-2.5">
