@@ -647,3 +647,10 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-20T17:51:41Z — `deploy/ansible/roles/hardening/templates/audit.rules.j2`
 - 2026-07-20T17:51:47Z — `deploy/ansible/roles/hardening/templates/sysctl-hardening.conf.j2`
 - 2026-07-20T17:53:24Z — `docs/ops/PLATFORM_SERVICES.md`
+- 2026-07-21T16:54:28Z — `.claude/agents/cdp-security.md`
+- 2026-07-21T17:05:47Z — `scripts/keycloak-bootstrap.sh`
+- 2026-07-21T17:06:06Z — `scripts/keycloak-bootstrap.sh`
+- 2026-07-21T17:06:19Z — `scripts/keycloak-bootstrap.sh`
+- 2026-07-21T17:06:59Z — `docs/ops/PLATFORM_SERVICES.md`
+- 2026-07-21T17:07:20Z — `docs/ops/PLATFORM_SERVICES.md`
+- 2026-07-21T17:07:39Z — `CLAUDE.md`

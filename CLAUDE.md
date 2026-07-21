@@ -130,11 +130,14 @@ Configured in `.claude/settings.json`:
 
 ## Project sub-agents (`.claude/agents/`)
 
-Four repo-specific agents encode this project's conventions and tribal knowledge —
+Five repo-specific agents encode this project's conventions and tribal knowledge —
 invoke them for the matching work:
 
 - **`cdp-reviewer`** — reviews a diff against the house rules (tenant isolation,
   generated-code hygiene, migration discipline, Go conventions, secrets handling).
+- **`cdp-security`** — security review + posture: authn/authz, tenant isolation as
+  a boundary, secrets, supply chain, and the `docs/ops/SECURITY_HARDENING.md`
+  checklist. Use before shipping auth/crypto/secrets/deploy changes.
 - **`cdp-e2e`** — verifies features on the local k3d cluster (image build/roll with
   unique tags, port-forward quirks, seed + assert flows).
 - **`cdp-ui`** — builds console/site UI in the Claude-style design language (see

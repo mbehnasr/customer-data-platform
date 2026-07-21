@@ -83,6 +83,42 @@ ensure api POST /realms/internal/clients "$(cat <<JSON
 JSON
 )"
 
+echo "==> internal-realm SSO clients for staff tools (GitLab / Harbor / Grafana)"
+# Base URLs default to placeholders; override to your real hosts. Redirect URIs
+# follow each tool's OIDC callback convention.
+GITLAB_URL="${GITLAB_URL:-https://gitlab.example.com}"
+HARBOR_URL="${HARBOR_URL:-https://harbor.example.com}"
+GRAFANA_URL="${GRAFANA_URL:-http://localhost:3001}"
+tool_client() { # clientId  redirectUri  secret
+  ensure api POST /realms/internal/clients "$(cat <<JSON
+{
+  "clientId": "$1", "enabled": true, "protocol": "openid-connect",
+  "publicClient": false, "secret": "$3", "standardFlowEnabled": true,
+  "redirectUris": ["$2"], "webOrigins": ["+"],
+  "defaultClientScopes": ["openid", "email", "profile"]
+}
+JSON
+)"
+}
+tool_client gitlab  "$GITLAB_URL/users/auth/openid_connect/callback" "${GITLAB_CLIENT_SECRET:-gitlab-oidc-secret}"
+tool_client harbor  "$HARBOR_URL/c/oidc/callback"                    "${HARBOR_CLIENT_SECRET:-harbor-oidc-secret}"
+tool_client grafana "$GRAFANA_URL/login/generic_oauth"              "${GRAFANA_CLIENT_SECRET:-grafana-oidc-secret}"
+
+echo "==> enforce TOTP MFA on the internal realm (staff)"
+# Full TOTP policy so authenticator apps work, brute-force protection on, and
+# CONFIGURE_TOTP as a default required action so every staff user must enrol.
+ensure api PUT /realms/internal '{
+  "realm": "internal",
+  "otpPolicyType": "totp", "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6, "otpPolicyPeriod": 30, "otpPolicyLookAheadWindow": 1,
+  "otpPolicyInitialCounter": 0, "otpPolicyCodeReusable": false,
+  "bruteForceProtected": true
+}'
+ensure api PUT /realms/internal/authentication/required-actions/CONFIGURE_TOTP '{
+  "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP",
+  "enabled": true, "defaultAction": true, "priority": 10
+}'
+
 echo "==> identity providers: google + github (stubs; add real creds to activate)"
 for idp in google github; do
   ensure api POST /realms/customers/identity-provider/instances "$(cat <<JSON
@@ -107,10 +143,12 @@ ensure api POST /realms/customers/users '{
   "enabled": true, "firstName": "Demo", "lastName": "Customer",
   "credentials": [{"type":"password","value":"Terracotta-Demo-42","temporary":false}]
 }'
-# internal realm: a staff operator.
+# internal realm: a staff operator. requiredActions forces TOTP enrolment at
+# first login (default actions only auto-apply to users created afterwards).
 ensure api POST /realms/internal/users '{
   "username": "staff", "email": "staff@cdp.local", "emailVerified": true,
   "enabled": true, "firstName": "CDP", "lastName": "Staff",
+  "requiredActions": ["CONFIGURE_TOTP"],
   "credentials": [{"type":"password","value":"Terracotta-Staff-42","temporary":false}]
 }'
 
@@ -136,4 +174,10 @@ customers realm → Identity providers → google/github). The OAuth "redirect
 URI" you register with Google/GitHub is Keycloak's broker endpoint:
   $KC_URL/realms/customers/broker/google/endpoint
   $KC_URL/realms/customers/broker/github/endpoint
+
+Internal realm (staff): TOTP MFA is enforced. Point your staff tools at
+  $KC_URL/realms/internal
+using the clients created above (gitlab / harbor / grafana). See
+docs/ops/PLATFORM_SERVICES.md for each tool's exact config. Staff sign-in =
+password + authenticator app (enrolled on first login).
 EOF

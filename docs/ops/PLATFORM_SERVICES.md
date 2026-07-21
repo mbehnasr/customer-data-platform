@@ -32,6 +32,67 @@ Every tool speaks OIDC natively — each becomes a Keycloak client in the
 Result: one login, MFA once, one off-boarding switch, and the access-review
 story regulators/enterprise customers ask about.
 
+The `internal` realm, its `cdp-operator-console`/`gitlab`/`harbor`/`grafana`
+clients, and **enforced TOTP MFA** are all created by
+`scripts/keycloak-bootstrap.sh`. Exact per-tool config (replace
+`sso.example.com` with your Keycloak, and use each client's secret):
+
+**GitLab** — `/etc/gitlab/gitlab.rb`, then `gitlab-ctl reconfigure`:
+
+```ruby
+gitlab_rails['omniauth_enabled'] = true
+gitlab_rails['omniauth_allow_single_sign_on'] = ['openid_connect']
+gitlab_rails['omniauth_block_auto_created_users'] = false
+gitlab_rails['omniauth_providers'] = [{
+  name: 'openid_connect', label: 'Keycloak',
+  args: {
+    name: 'openid_connect', scope: %w[openid email profile], response_type: 'code',
+    issuer: 'https://sso.example.com/realms/internal',
+    discovery: true, client_auth_method: 'query',
+    uid_field: 'preferred_username',
+    client_options: {
+      identifier: 'gitlab', secret: '<gitlab client secret>',
+      redirect_uri: 'https://gitlab.example.com/users/auth/openid_connect/callback'
+    }
+  }
+}]
+```
+
+**Harbor** — Administration → Configuration → Authentication → OIDC:
+
+```text
+Auth Mode:      OIDC
+OIDC Endpoint:  https://sso.example.com/realms/internal
+Client ID:      harbor
+Client Secret:  <harbor client secret>
+Scope:          openid,email,profile
+Username Claim: preferred_username
+```
+
+(Harbor's redirect URI `https://harbor.example.com/c/oidc/callback` is already
+registered by the bootstrap.)
+
+**Grafana** — `grafana.ini` `[auth.generic_oauth]` (or the `GF_AUTH_GENERIC_OAUTH_*`
+env vars — this is exactly what was set live on the in-cluster Grafana):
+
+```ini
+[auth.generic_oauth]
+enabled = true
+name = Keycloak
+client_id = grafana
+client_secret = <grafana client secret>
+scopes = openid email profile
+auth_url = https://sso.example.com/realms/internal/protocol/openid-connect/auth
+token_url = https://sso.example.com/realms/internal/protocol/openid-connect/token
+api_url = https://sso.example.com/realms/internal/protocol/openid-connect/userinfo
+login_attribute_path = preferred_username
+email_attribute_path = email
+use_pkce = true
+```
+
+Because the realm enforces TOTP, every one of these logins is password +
+authenticator app, with enrolment forced on first sign-in.
+
 ### Customer login with Google and GitHub
 
 The CDP already speaks OIDC to a single issuer — so we broker instead of
