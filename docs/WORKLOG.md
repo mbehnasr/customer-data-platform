@@ -666,3 +666,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-21T20:41:36Z — `docs/ops/BACKUPS.md`
 - 2026-07-21T20:47:40Z — `deploy/ansible/requirements.yml`
 - 2026-07-21T21:02:31Z — `docs/ops/PROVISIONING.md`
+- 2026-07-21T21:16:43Z — `docs/design/UI_UX_ROADMAP.md`
