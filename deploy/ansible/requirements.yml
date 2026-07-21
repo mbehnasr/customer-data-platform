@@ -1,0 +1,7 @@
+---
+# Collections the hardening role depends on. Install before the first run:
+#   ansible-galaxy collection install -r requirements.yml
+collections:
+  # provides community.general.ufw (host firewall)
+  - name: community.general
+    version: ">=9.0.0"

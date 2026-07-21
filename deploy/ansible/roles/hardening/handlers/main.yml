@@ -10,8 +10,10 @@
     state: restarted
 
 - name: Restart auditd
-  # auditd rejects a plain service restart on some distros; use the wrapper.
-  ansible.builtin.command: service auditd restart
+  # auditd refuses `systemctl restart` on several distros ("Operation refused,
+  # unit auditd.service may be requested by dependency only"), so the service
+  # wrapper is the supported path here.
+  ansible.builtin.command: service auditd restart # noqa command-instead-of-module
   changed_when: false
 
 - name: Reload ufw

@@ -29,6 +29,10 @@ fail2ban_findtime: 600
 
 # auditd
 auditd_remote_syslog_host: ""
+# -e 2 (immutable until reboot) is the CIS recommendation, but it blocks any
+# later rule change — including re-running this role — until a reboot. Start
+# false; flip to true once the ruleset is stable.
+auditd_immutable: false
 
 # sysctl hardening toggle
 sysctl_hardening_enabled: true

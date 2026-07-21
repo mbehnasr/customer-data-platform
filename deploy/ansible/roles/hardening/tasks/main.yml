@@ -18,6 +18,7 @@
 - name: Install baseline security packages
   ansible.builtin.apt:
     name:
+      - openssh-server
       - unattended-upgrades
       - fail2ban
       - auditd
@@ -32,6 +33,26 @@
 # ---------------------------------------------------------------------------
 # SSH hardening (validated before reload so a bad config can't lock you out)
 # ---------------------------------------------------------------------------
+- name: Ensure the sshd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Without this Include, a drop-in is written but never read — the hardening
+# would silently do nothing. Ubuntu ships it; not every distro does.
+- name: Ensure sshd_config includes the drop-in directory
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    line: "Include /etc/ssh/sshd_config.d/*.conf"
+    insertbefore: BOF
+    firstmatch: true
+    state: present
+    validate: "sshd -t -f %s"
+  notify: Reload sshd
+
 - name: Harden sshd_config
   ansible.builtin.template:
     src: sshd_hardening.conf.j2
@@ -68,13 +89,15 @@
 # ---------------------------------------------------------------------------
 # Host firewall — default deny inbound, SSH only from management CIDRs
 # ---------------------------------------------------------------------------
-- name: Set UFW default policies
+- name: Set UFW default inbound policy
   community.general.ufw:
-    direction: "{{ item.direction }}"
-    policy: "{{ item.policy }}"
-  loop:
-    - { direction: incoming, policy: "{{ firewall_default_incoming }}" }
-    - { direction: outgoing, policy: allow }
+    direction: incoming
+    policy: "{{ firewall_default_incoming }}"
+
+- name: Set UFW default outbound policy
+  community.general.ufw:
+    direction: outgoing
+    policy: allow
 
 - name: Allow SSH from management CIDRs only
   community.general.ufw:

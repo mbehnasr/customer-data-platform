@@ -22,5 +22,13 @@
 -w /var/log/lastlog -p wa -k logins
 -w /var/log/faillog -p wa -k logins
 
-# Make the config immutable until reboot (last rule).
+{% if auditd_immutable %}
+# Immutable: the ruleset cannot be changed until the next reboot. Strongest
+# against tampering, but any later rule change (including re-running this role)
+# needs a reboot to apply.
 -e 2
+{% else %}
+# Enabled and changeable. Flip auditd_immutable=true once your ruleset is
+# stable and you have a reboot window.
+-e 1
+{% endif %}

@@ -664,3 +664,5 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-21T20:36:39Z — `scripts/restore-drill.sh`
 - 2026-07-21T20:37:58Z — `scripts/restore-drill.sh`
 - 2026-07-21T20:41:36Z — `docs/ops/BACKUPS.md`
+- 2026-07-21T20:47:40Z — `deploy/ansible/requirements.yml`
+- 2026-07-21T21:02:31Z — `docs/ops/PROVISIONING.md`

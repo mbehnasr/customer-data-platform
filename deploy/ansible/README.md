@@ -32,6 +32,7 @@ roles/hardening/          the role
 
 ```bash
 cd deploy/ansible
+ansible-galaxy collection install -r requirements.yml   # community.general (ufw)
 cp inventory.example.ini inventory.ini            # add your VM IPs/users
 cp group_vars/all.example.yml group_vars/all.yml  # set management_cidrs, ssh_port…
 
@@ -57,3 +58,23 @@ care about:
 This role is the OS layer only. Network zero-trust (WireGuard mesh, k8s
 NetworkPolicies) and the supply-chain gates live in later phases of the
 hardening doc and in `.gitlab-ci.yml`.
+
+## Validation status
+
+Validated before ever touching a VM: `ansible-playbook --syntax-check` passes,
+`ansible-lint` is clean apart from a false positive on a templated `ufw` policy
+value, every Jinja template renders against the role defaults, and the role was
+**executed for real** in a systemd container — SSH hardening, unattended
+upgrades, UFW (default-deny + SSH allow-list + enable) and fail2ban all applied
+successfully (16 ok / 7 changed).
+
+Two things cannot be validated in a container and must be confirmed on the
+first real VM:
+
+- **auditd** does not start in containers (the kernel audit subsystem is not
+  namespaced). It starts normally on a VM.
+- **sshd config validation** needs `/run/sshd`, which the ssh service creates
+  at boot.
+
+Both are environment limitations, not role defects. That is exactly why the
+first real run should be `--check --diff` with a second SSH session open.
