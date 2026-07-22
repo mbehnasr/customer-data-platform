@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -212,17 +213,41 @@ func (h *AdminHandler) ListProfiles(
 	if offset > math.MaxInt32 {
 		offset = math.MaxInt32
 	}
-	rows, err := h.q.ListProfiles(ctx, dbgen.ListProfilesParams{
-		TenantID: tenantID,
-		Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
-		Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
-	})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list profiles: %w", err))
-	}
-	total, err := h.q.CountProfiles(ctx, tenantID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("count profiles: %w", err))
+	// A search matches the user id or any trait value, so an operator can find
+	// someone by id, email, or plan without knowing which field holds it. Both
+	// branches stay tenant-scoped.
+	var rows []dbgen.Profile
+	var total int64
+	if search := strings.TrimSpace(req.Msg.GetSearch()); search != "" {
+		rows, err = h.q.SearchProfiles(ctx, dbgen.SearchProfilesParams{
+			TenantID: tenantID,
+			Search:   search,
+			Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
+			Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("search profiles: %w", err))
+		}
+		total, err = h.q.CountSearchProfiles(ctx, dbgen.CountSearchProfilesParams{
+			TenantID: tenantID,
+			Search:   search,
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("count profiles: %w", err))
+		}
+	} else {
+		rows, err = h.q.ListProfiles(ctx, dbgen.ListProfilesParams{
+			TenantID: tenantID,
+			Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
+			Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
+		})
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list profiles: %w", err))
+		}
+		total, err = h.q.CountProfiles(ctx, tenantID)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("count profiles: %w", err))
+		}
 	}
 	out := make([]*adminv1.Profile, len(rows))
 	for i, p := range rows {

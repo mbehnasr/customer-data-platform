@@ -138,3 +138,25 @@ their own bars with slightly different colours and number formatting; route new
 charts through these instead. Single-hue terracotta carries magnitude, status
 colour appears only when it *means* something (a quota nearing its cap), and
 every figure uses `tabular-nums` so columns align.
+
+## Explorer patterns (event catalog, profiles, user page)
+
+- **Search belongs where the data lives.** The event catalog filters
+  client-side (a small, already-loaded list — instant, no round trip per
+  keystroke). Profiles search server-side and debounced, because a tenant can
+  hold millions of them; the query matches the user id *or any trait value*, so
+  an operator can find someone by email without knowing which field holds it.
+- **Master/detail over expanding rows** for the catalog: names on the left,
+  the selected event's property schema on the right. Selection falls back to
+  the first row, so the detail pane is never empty.
+- **The user page (`/u/[tenantId]/[userId]`) opens in a new tab**, so an
+  operator keeps their place in the list. It joins the three stores that each
+  hold part of the answer — traits (Postgres), the event timeline
+  (ClickHouse), and messages sent (delivery log).
+- **The brief is deterministic, not model-generated.** It is computed from the
+  same data rendered below it, so it cannot drift or invent. An LLM-written
+  narrative via the MCP server is a natural upgrade, but a summary that can
+  contradict the table beneath it is worse than none.
+- Watch for **nameless events**: `identify` carries no event name, so any
+  label or aggregate over `name` needs a fallback (this shipped as a bug —
+  the brief read "most often ___" — and was caught in browser verification).

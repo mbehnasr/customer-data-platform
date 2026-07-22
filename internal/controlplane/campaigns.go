@@ -283,13 +283,45 @@ func (h *CampaignHandler) ListDeliveries(
 	if offset > math.MaxInt32 {
 		offset = math.MaxInt32
 	}
-	rows, err := h.q.ListDeliveriesByTenant(ctx, dbgen.ListDeliveriesByTenantParams{
-		TenantID: tenantID,
-		Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
-		Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
-	})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list deliveries: %w", err))
+	// One shape for both queries so the response mapping stays single-path.
+	type deliveryRow struct {
+		ID           uuid.UUID
+		CampaignID   pgtype.UUID
+		CampaignName string
+		UserID       string
+		Channel      string
+		Status       string
+		Detail       string
+		Variant      string
+		CreatedAt    pgtype.Timestamptz
+	}
+	var rows []deliveryRow
+	if userID := req.Msg.GetUserId(); userID != "" {
+		// Every message sent to one person — the messaging half of their
+		// activity timeline.
+		got, derr := h.q.ListDeliveriesByUser(ctx, dbgen.ListDeliveriesByUserParams{
+			TenantID: tenantID,
+			UserID:   userID,
+			Limit:    int32(limit), //nolint:gosec // clamped to <= 200 above
+		})
+		if derr != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list deliveries: %w", derr))
+		}
+		for _, d := range got {
+			rows = append(rows, deliveryRow{d.ID, d.CampaignID, d.CampaignName, d.UserID, d.Channel, d.Status, d.Detail, d.Variant, d.CreatedAt})
+		}
+	} else {
+		got, derr := h.q.ListDeliveriesByTenant(ctx, dbgen.ListDeliveriesByTenantParams{
+			TenantID: tenantID,
+			Limit:    int32(limit),  //nolint:gosec // clamped to <= 200 above
+			Offset:   int32(offset), //nolint:gosec // clamped to <= MaxInt32 above
+		})
+		if derr != nil {
+			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list deliveries: %w", derr))
+		}
+		for _, d := range got {
+			rows = append(rows, deliveryRow{d.ID, d.CampaignID, d.CampaignName, d.UserID, d.Channel, d.Status, d.Detail, d.Variant, d.CreatedAt})
+		}
 	}
 	out := make([]*campaignv1.Delivery, len(rows))
 	for i, d := range rows {

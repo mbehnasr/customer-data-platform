@@ -12,6 +12,9 @@ service AnalyticsService {
   // Retention computes daily cohorts: of the users first seen on day D, how many
   // were active again on D+1, D+2, ...
   rpc Retention(RetentionRequest) returns (RetentionResponse);
+  // UserEvents returns one person's recent raw events — the activity timeline
+  // behind a profile.
+  rpc UserEvents(UserEventsRequest) returns (UserEventsResponse);
 }
 
 message FunnelRequest {
@@ -45,4 +48,23 @@ message RetentionCohort {
 
 message RetentionResponse {
   repeated RetentionCohort cohorts = 1;
+}
+
+message UserEventsRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  uint32 limit = 3; // defaults to 100, capped at 500
+}
+
+// UserEvent is a single raw event as received.
+message UserEvent {
+  string event_id = 1;
+  string name = 2;
+  string type = 3; // track | identify
+  string properties_json = 4;
+  google.protobuf.Timestamp received_at = 5;
+}
+
+message UserEventsResponse {
+  repeated UserEvent events = 1;
 }

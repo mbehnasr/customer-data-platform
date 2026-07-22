@@ -124,6 +124,8 @@ message Profile {
 }
 
 message ListProfilesRequest {
+  // Optional substring match on user_id or any trait value.
+  string search = 4;
   string tenant_id = 1;
   uint32 limit = 2;  // defaults to 50, capped at 200
   uint32 offset = 3;

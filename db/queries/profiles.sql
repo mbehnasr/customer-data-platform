@@ -26,3 +26,17 @@ LIMIT $2 OFFSET $3;
 
 -- name: CountProfiles :one
 SELECT count(*) FROM profiles WHERE tenant_id = $1;
+
+-- name: SearchProfiles :many
+-- Substring match on user_id or any trait value, so an operator can find a
+-- person by id, email, or plan without knowing which field holds it.
+SELECT * FROM profiles
+WHERE tenant_id = $1
+  AND (user_id ILIKE '%' || @search::text || '%' OR traits::text ILIKE '%' || @search::text || '%')
+ORDER BY last_seen DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CountSearchProfiles :one
+SELECT count(*) FROM profiles
+WHERE tenant_id = $1
+  AND (user_id ILIKE '%' || @search::text || '%' OR traits::text ILIKE '%' || @search::text || '%');

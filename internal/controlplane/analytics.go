@@ -84,3 +84,32 @@ func (h *AnalyticsHandler) Retention(
 	}
 	return connect.NewResponse(&analyticsv1.RetentionResponse{Cohorts: out}), nil
 }
+
+// UserEvents returns one person's recent raw events — the activity timeline
+// shown on a user's profile page.
+func (h *AnalyticsHandler) UserEvents(
+	ctx context.Context, req *connect.Request[analyticsv1.UserEventsRequest],
+) (*connect.Response[analyticsv1.UserEventsResponse], error) {
+	if h.svc == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented,
+			errors.New("analytics is not configured (CLICKHOUSE_DSN unset)"))
+	}
+	if req.Msg.GetUserId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("user_id is required"))
+	}
+	evs, err := h.svc.UserEvents(ctx, req.Msg.GetTenantId(), req.Msg.GetUserId(), req.Msg.GetLimit())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	out := make([]*analyticsv1.UserEvent, len(evs))
+	for i, e := range evs {
+		out[i] = &analyticsv1.UserEvent{
+			EventId:        e.EventID,
+			Name:           e.Name,
+			Type:           e.Type,
+			PropertiesJson: e.Properties,
+			ReceivedAt:     timestamppb.New(e.ReceivedAt),
+		}
+	}
+	return connect.NewResponse(&analyticsv1.UserEventsResponse{Events: out}), nil
+}

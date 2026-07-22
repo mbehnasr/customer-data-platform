@@ -51,3 +51,13 @@ LEFT JOIN journeys j ON j.id = d.journey_id
 WHERE d.tenant_id = $1
 ORDER BY d.created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: ListDeliveriesByUser :many
+-- Every message sent to one person, across campaigns and journeys.
+SELECT d.*, coalesce(c.name, j.name, '')::text AS campaign_name
+FROM deliveries d
+LEFT JOIN campaigns c ON c.id = d.campaign_id
+LEFT JOIN journeys j ON j.id = d.journey_id
+WHERE d.tenant_id = $1 AND d.user_id = $2
+ORDER BY d.created_at DESC
+LIMIT $3;

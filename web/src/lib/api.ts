@@ -57,11 +57,16 @@ export function useEventSchemas(tenantId: string | undefined) {
 
 export const PROFILES_PAGE_SIZE = 25;
 
-export function useProfiles(tenantId: string | undefined, offset: number) {
+export function useProfiles(tenantId: string | undefined, offset: number, search = "") {
   return useQuery({
-    queryKey: ["profiles", tenantId, offset],
+    queryKey: ["profiles", tenantId, offset, search],
     queryFn: () =>
-      adminClient.listProfiles({ tenantId: tenantId!, limit: PROFILES_PAGE_SIZE, offset }),
+      adminClient.listProfiles({
+        tenantId: tenantId!,
+        limit: PROFILES_PAGE_SIZE,
+        offset,
+        search,
+      }),
     enabled: Boolean(tenantId),
     placeholderData: (prev) => prev, // keep the previous page while the next loads
   });
@@ -278,6 +283,25 @@ export function useFunnel(tenantId: string | undefined, steps: string[], enabled
     queryKey: ["funnel", tenantId, steps],
     queryFn: () => analyticsClient.funnel({ tenantId: tenantId!, steps }),
     enabled: Boolean(tenantId) && enabled,
+  });
+}
+
+/** One user's raw event timeline (ClickHouse), newest first. */
+export function useUserEvents(tenantId: string | undefined, userId: string | undefined) {
+  return useQuery({
+    queryKey: ["user-events", tenantId, userId],
+    queryFn: () => analyticsClient.userEvents({ tenantId: tenantId!, userId: userId!, limit: 100 }),
+    enabled: Boolean(tenantId && userId),
+  });
+}
+
+/** Every message (email/sms/push/webhook) sent to one user. */
+export function useUserDeliveries(tenantId: string | undefined, userId: string | undefined) {
+  return useQuery({
+    queryKey: ["user-deliveries", tenantId, userId],
+    queryFn: () =>
+      campaignClient.listDeliveries({ tenantId: tenantId!, userId: userId!, limit: 100 }),
+    enabled: Boolean(tenantId && userId),
   });
 }
 

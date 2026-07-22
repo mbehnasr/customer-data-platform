@@ -244,3 +244,46 @@ func (s *Service) MonthlyEventCounts(
 	}
 	return out, rows.Err()
 }
+
+// UserEvent is one raw event as received, for a single user's timeline.
+type UserEvent struct {
+	EventID    string
+	Name       string
+	Type       string
+	Properties string
+	ReceivedAt time.Time
+}
+
+// UserEvents returns a user's most recent events, newest first. This is the
+// activity timeline behind a profile — the raw record of what someone did,
+// as opposed to the aggregated traits stored on the profile.
+func (s *Service) UserEvents(
+	ctx context.Context, tenantID, userID string, limit uint32,
+) ([]UserEvent, error) {
+	if limit == 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := s.ch.Query(ctx, `
+		SELECT event_id, name, type, toJSONString(properties) AS props, received_at
+		FROM events
+		WHERE tenant_id = ? AND user_id = ?
+		ORDER BY received_at DESC
+		LIMIT ?`, tenantID, userID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("user events: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []UserEvent
+	for rows.Next() {
+		var e UserEvent
+		if err := rows.Scan(&e.EventID, &e.Name, &e.Type, &e.Properties, &e.ReceivedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

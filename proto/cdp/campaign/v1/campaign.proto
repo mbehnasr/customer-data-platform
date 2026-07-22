@@ -125,6 +125,8 @@ message DeleteCampaignResponse {}
 
 message ListDeliveriesRequest {
   string tenant_id = 1;
+  // Optional: restrict to messages sent to one user.
+  string user_id = 4;
   uint32 limit = 2; // defaults to 50, capped at 200
   uint32 offset = 3;
 }
