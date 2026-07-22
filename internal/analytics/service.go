@@ -267,7 +267,10 @@ func (s *Service) UserEvents(
 		limit = 500
 	}
 	rows, err := s.ch.Query(ctx, `
-		SELECT event_id, name, type, toJSONString(properties) AS props, received_at
+		-- properties is already a JSON String column; toJSONString() would
+		-- encode it a second time and the client would parse a string
+		-- literal instead of an object.
+		SELECT event_id, name, type, properties AS props, received_at
 		FROM events
 		WHERE tenant_id = ? AND user_id = ?
 		ORDER BY received_at DESC

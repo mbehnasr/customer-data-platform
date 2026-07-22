@@ -15,6 +15,7 @@ import {
   Smartphone,
   Sparkles,
   User,
+  UserCheck,
   Webhook,
 } from "lucide-react";
 import { use, useMemo } from "react";
@@ -132,31 +133,57 @@ export default function UserPage({
               </EmptyState>
             )}
             <ol className="space-y-0">
-              {evs.map((e, i) => (
-                <li key={e.eventId || i} className="relative flex gap-3 pb-4 last:pb-0">
-                  {/* timeline rail */}
-                  <div className="flex flex-col items-center">
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
-                    {i < evs.length - 1 && <span className="w-px flex-1 bg-line-2" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      {/* identify events have no name — show what they are
-                          rather than an empty label. */}
-                      <span className="font-mono text-xs font-medium text-ink">
-                        {e.name || e.type || "event"}
-                      </span>
-                      {e.name && e.type && e.type !== "track" && (
-                        <Badge className="bg-surface-2 text-ink-2">{e.type}</Badge>
-                      )}
-                      <span className="text-[11px] tabular-nums text-ink-4">
-                        {e.receivedAt ? timestampDate(e.receivedAt).toLocaleString() : ""}
-                      </span>
+              {evs.map((e, i) => {
+                // Two kinds of row share this timeline. A track event is
+                // something the person *did* and always has a name. An
+                // identify carries no name at all — it is a profile update,
+                // and its properties are the traits that were set. Rendering
+                // the raw (empty) name left a blank row, so identify gets its
+                // own label, dot and property wording.
+                const isIdentify = !e.name && e.type === "identify";
+                const traitCount = countProps(e.propertiesJson);
+                return (
+                  <li key={e.eventId || i} className="relative flex gap-3 pb-4 last:pb-0">
+                    <div className="flex flex-col items-center">
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          isIdentify ? "bg-ink-4" : "bg-brand"
+                        }`}
+                      />
+                      {i < evs.length - 1 && <span className="w-px flex-1 bg-line-2" />}
                     </div>
-                    <PropertyList json={e.propertiesJson} />
-                  </div>
-                </li>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        {isIdentify ? (
+                          <span className="inline-flex items-baseline gap-1.5 text-xs font-medium text-ink">
+                            <UserCheck
+                              className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-ink-3"
+                              strokeWidth={2}
+                            />
+                            Identified
+                          </span>
+                        ) : (
+                          <span className="font-mono text-xs font-medium text-ink">
+                            {e.name || e.type || "event"}
+                          </span>
+                        )}
+                        {isIdentify && traitCount > 0 && (
+                          <span className="text-[11px] text-ink-3">
+                            set {traitCount} trait{traitCount === 1 ? "" : "s"}
+                          </span>
+                        )}
+                        {!isIdentify && e.type && e.type !== "track" && (
+                          <Badge className="bg-surface-2 text-ink-2">{e.type}</Badge>
+                        )}
+                        <span className="text-[11px] tabular-nums text-ink-4">
+                          {e.receivedAt ? timestampDate(e.receivedAt).toLocaleString() : ""}
+                        </span>
+                      </div>
+                      <PropertyList json={e.propertiesJson} />
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </Card>
         </FadeIn>
@@ -348,6 +375,16 @@ function PropertyList({ json }: { json: string }) {
       ))}
     </div>
   );
+}
+
+/** Number of keys in a properties blob; 0 for malformed or empty JSON. */
+function countProps(json: string): number {
+  try {
+    const o = JSON.parse(json || "{}");
+    return o && typeof o === "object" ? Object.keys(o as object).length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 function formatTrait(v: unknown): string {
