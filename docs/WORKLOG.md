@@ -676,3 +676,4 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-22T15:00:15Z — `web/src/app/u/[tenantId]/[userId]/page.tsx`
 - 2026-07-22T16:48:07Z — `scripts/seed-demo.py`
 - 2026-07-25T14:55:24Z — `scripts/seed-demo.py`
+- 2026-07-25T16:59:41Z — `docs/architecture/MIGRATION_COMPAT.md`

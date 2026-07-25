@@ -1,0 +1,232 @@
+# Migration compatibility — design & plan
+
+**Goal:** make switching to this CDP a *configuration change* for the customer,
+not a re-instrumentation project. A tenant already sending data to WebEngage,
+Segment, or a Segment-compatible tool should be able to point that existing
+instrumentation at us and have it land in the same pipeline as a native
+integration.
+
+This is the single highest-leverage growth feature: re-instrumentation is the
+main reason teams stay on a CDP they've outgrown. Removing it removes the
+switching cost.
+
+The customer-facing side of this is written in the docs site
+(`cdp-docs`, `content/docs/migrate/*`). This document is the **engineering
+plan**: the architecture, the exact mappings, and a phased build order with a
+concrete first milestone.
+
+## 1. Why this is cheap for us specifically
+
+Our internal event envelope (`internal/event/envelope.go`) already carries the
+same primitives every major CDP tracking API uses:
+
+```
+Type (track|identify) · UserID · AnonymousID · Name · Properties · OccurredAt · EventID
+```
+
+Segment's model is *identical* in spirit (`type`, `userId`, `anonymousId`,
+`event`, `properties`/`traits`, `timestamp`, `messageId`). WebEngage's is the
+same idea with different field names. So compatibility is **field translation**,
+not new pipeline work — and the gateway already produces to `events.raw`, which
+means every adapter is just an alternate front door onto machinery that already
+exists.
+
+```
+vendor request ─▶ [compat adapter: translate + auth] ─▶ event.Envelope ─▶ events.raw ─▶ (unchanged) processor …
+```
+
+Nothing downstream — identity resolution, profiles, computed traits, segments,
+journeys — needs to know an event arrived via a compatibility endpoint.
+
+## 2. Architecture
+
+### 2.1 Adapters live at the gateway
+
+Add a small `internal/gateway/compat/` package. Each vendor adapter is an
+`http.Handler` (not a Connect RPC — these must match the vendor's exact path and
+JSON shape) that:
+
+1. **Authenticates** the vendor's credential against our API keys.
+2. **Parses** the vendor payload.
+3. **Translates** each item to an `event.Envelope`.
+4. **Feeds the same path** `Track`/`Batch`/`Identify` already use — reusing the
+   deduper, rate limiter, plan-quota meter, and producer. No parallel ingestion
+   logic.
+
+Mounted on the existing chi router in `cmd/gateway/main.go`, behind the same
+CORS wrapper, alongside `/cdp.js` and the Connect service.
+
+### 2.2 Auth mapping
+
+The clean model: a tenant registers a **source** whose `kind` marks it as a
+compatibility source (`segment`, `webengage`, …) and mints an API key for it,
+exactly as today. The adapter extracts the vendor's credential from wherever
+that vendor puts it and looks it up as one of our keys:
+
+| Vendor | Credential location | Maps to |
+|---|---|---|
+| Segment | HTTP Basic, write key as username (`Authorization: Basic base64(key:)`) | our API key |
+| WebEngage | `Authorization: Bearer <API key>` header, license code in path | our API key (license code → source lookup) |
+
+Reuse `internal/gateway/auth.go`'s key lookup; only the *extraction* differs per
+adapter. Because it resolves to a real API key, everything downstream is
+tenant-scoped for free.
+
+### 2.3 Translation is the whole job
+
+Each adapter is ~100–200 lines: parse, rename fields, map to envelope, hand off.
+The mappings are small and mechanical (§3). Property/trait objects pass through
+as-is (`map[string]any`) — no schema work, because we're schemaless at the edge.
+
+### 2.4 Config / gating
+
+- Off by default; enabled per deployment via env
+  (`COMPAT_SEGMENT_ENABLED`, `COMPAT_WEBENGAGE_ENABLED`) so it's opt-in.
+- Could be a licensed feature later (like SSO/MCP) — the interceptor/gate
+  pattern already exists in `internal/license`.
+
+## 3. Field mappings (the normative tables)
+
+### 3.1 Segment → envelope
+
+| Segment | Envelope | Notes |
+|---|---|---|
+| `type: "track"` | `Type: track` | |
+| `type: "identify"` | `Type: identify` | |
+| `type: "page"`/`"screen"` | `Type: track`, `Name: "page_viewed"`/`"screen_viewed"` | page name → property |
+| `event` | `Name` | track only |
+| `userId` | `UserID` | |
+| `anonymousId` | `AnonymousID` | |
+| `properties` | `Properties` | track |
+| `traits` | `Properties` (identify traits) | identify |
+| `messageId` | `EventID` | idempotency key |
+| `timestamp` | `OccurredAt` | RFC3339 |
+| `/v1/batch` `{ batch: [...] }` | N envelopes | each item carries its own `type` |
+
+Endpoints to accept: `POST /v1/track`, `/v1/identify`, `/v1/page`, `/v1/batch`.
+Auth: HTTP Basic, write key as the username, empty password.
+
+### 3.2 WebEngage → envelope
+
+Events (`POST /v1/accounts/{licenseCode}/events`):
+
+| WebEngage | Envelope |
+|---|---|
+| `eventName` | `Name` |
+| `userId` | `UserID` |
+| `anonymousId` | `AnonymousID` |
+| `eventTime` | `OccurredAt` |
+| `eventData` | `Properties` |
+
+Users (`POST /v1/accounts/{licenseCode}/users`) → an identify:
+
+| WebEngage | Envelope |
+|---|---|
+| `userId` | `UserID` |
+| `attributes` | `Properties` (traits) |
+| reserved `we_email`/`we_phone`/… | strip the `we_` prefix → `email`/`phone`/… |
+
+## 4. Client-side (pixel / JS) compatibility
+
+Two levers, in order of effort:
+
+1. **Point the existing SDK at us.** `analytics.js` (Segment) lets you override
+   the API host; with the Segment-compat endpoint live, the existing snippet
+   ships unchanged. This is the cheapest path and needs no code from us.
+2. **A drop-in shim** (later): a tiny JS module exposing a `webengage`-shaped or
+   `analytics`-shaped facade backed by our web SDK, so a customer with
+   thousands of `webengage.track(...)` call sites changes one import and keeps
+   every call site. Small, high-value for WebEngage specifically (its SDK API
+   has no host-override escape hatch like analytics.js does).
+
+## 5. Historical backfill
+
+Compatibility handles *live* traffic; correct segments need *history* too.
+
+- **v1 (now):** document replaying vendor exports through our `Batch` API with
+  `occurredAt` preserved and a stable `eventId` for idempotency — this is
+  already written in the docs site (`migrate/historical-data`).
+- **v2 (tooling):** a `cmd/importer` that reads a vendor export (NDJSON/CSV),
+  maps via the same §3 tables, and streams to `Batch` with pacing and a resume
+  cursor. Reuses the adapters' translation code.
+
+## 6. Verification (how we prove a migration worked)
+
+The migration isn't done when events flow — it's done when the *numbers agree*.
+A parity check, runnable per tenant:
+
+- event counts per name over a window: old tool vs us
+- profile count and spot-checked traits
+- segment sizes for the customer's key segments
+- one funnel over the backfilled window
+
+This is the same shape as `scripts/restore-drill.sh` — a script that asserts
+equality and exits non-zero on drift. Build it alongside Phase 1 so every
+migration is verifiable, not vibes.
+
+## 7. Phased plan
+
+Ordered by ROI. Each phase is independently shippable and verifiable on k3d.
+
+### Phase 1 — Segment-compatible ingestion ← start here
+
+Highest leverage: the Segment `/v1` API is a de-facto standard spoken by
+Segment, RudderStack, Jitsu, and countless in-house pipelines, and it maps
+almost 1:1 to us. Smallest code, widest reach.
+
+- `internal/gateway/compat/segment.go`: `/v1/track`, `/v1/identify`, `/v1/page`,
+  `/v1/batch`; Basic-auth key extraction; §3.1 translation; reuse producer +
+  deduper + limiter + meter.
+- Wire into `cmd/gateway/main.go` behind `COMPAT_SEGMENT_ENABLED`.
+- Unit tests on the translation (table-driven, both directions of edge cases:
+  missing `messageId`, `page` without name, batch with mixed types).
+- e2e on k3d: send a real Segment-shaped `/v1/batch`, assert the events appear
+  in the catalog and a profile is created — the same proof used for native
+  ingestion.
+- Parity script (§6) as the acceptance test.
+
+**Definition of done:** a stock `analytics.js` snippet with its host pointed at
+our gateway produces profiles and events indistinguishable from the native SDK.
+
+### Phase 2 — WebEngage-compatible REST ingestion
+
+- `internal/gateway/compat/webengage.go`: events + users endpoints, license-code
+  path → source, §3.2 translation.
+- Same test + e2e + parity treatment.
+
+### Phase 3 — client shim(s)
+
+- The `webengage`-facade JS module (§4.2), shipped from the gateway like
+  `/cdp.js`. Segment users are already covered by Phase 1 + host override.
+
+### Phase 4 — importer tooling
+
+- `cmd/importer` for historical backfill (§5 v2), reusing the translation code.
+
+### Phase 5 — the long tail
+
+- mParticle, Amplitude, and Google Analytics 4 Measurement Protocol as
+  additional adapters, each a new file against the same seam. Prioritise by
+  actual customer demand, not completeness.
+
+## 8. Risks & non-goals
+
+- **Not** re-implementing vendor *management* APIs (their segment/campaign
+  CRUD). We accept their *ingestion*; orchestration is rebuilt in our console
+  during migration (the concepts line up, and it's a one-time step).
+- **Semantic drift:** vendors occasionally attach behaviour to reserved event
+  names. We translate faithfully and document any reserved-name handling per
+  adapter rather than guessing.
+- **Quota:** backfills are large and count toward plan quota (fail-open, so
+  never dropped) — surface this in the migration guide and offer a temporary
+  lift.
+- **Auth-shape edge cases** (Basic vs Bearer, license code in path) are the
+  fiddly part; they're isolated to each adapter's extraction function and
+  covered by tests.
+
+## 9. First commit to make
+
+Start Phase 1: `internal/gateway/compat/segment.go` + its translation tests, a
+`COMPAT_SEGMENT_ENABLED` flag in `cmd/gateway`, and the k3d e2e proof. That one
+adapter already covers the largest slice of the market and validates the whole
+pattern for every adapter after it.

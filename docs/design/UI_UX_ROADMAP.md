@@ -88,11 +88,14 @@ Everything below respects that split. The goal is "obviously crafted," not
 
 ## P3 — Documentation site
 
-- [ ] **Stand up a docs site with `Fumadocs`** (Next.js App Router native, MDX,
-      built-in search) — or Nextra if you prefer simpler. Move
-      `docs/customer/*` into it: quickstart, SDK guides, REST API, MCP.
-- [ ] **Copy-paste-first quickstart** — the snippet from the onboarding wizard,
-      per platform tab (JS / Android / iOS / Flutter / curl).
+- [x] **Docs site with Fumadocs** — standalone app (`~/Workspace/cdp-docs`):
+      introduction, quickstart, concepts, SDKs (web/mobile/server), HTTP API,
+      MCP, self-hosting, and a **Migrate** section (WebEngage / Segment-
+      compatible + historical backfill). Orama search, dark mode, per-page OG
+      images, llms.txt. Verified: build clean (48 pages), search returns
+      highlighted results, pages render with zero errors.
+- [x] **Copy-paste-first quickstart** — curl + web SDK snippet on the
+      quickstart page; per-platform SDK pages.
 - [ ] **Diagrams** — the architecture and event-flow Mermaid diagrams already
       in `docs/architecture` render natively; style them to the brand palette.
 - [ ] **Embedded screenshots + short clips** from the same automated pipeline.
