@@ -102,6 +102,13 @@ func run() error {
 		mux.Handle("/v1/", seg) // /v1/track, /v1/identify, /v1/page, /v1/screen, /v1/batch
 		slog.Info("Segment-compatible ingestion enabled", "paths", "/v1/{track,identify,page,screen,batch}")
 	}
+	if envBool("COMPAT_WEBENGAGE_ENABLED") {
+		// Mounted at the more specific prefix so it wins over Segment's /v1/
+		// when both are enabled (ServeMux longest-prefix match).
+		we := compat.NewWebEngage(dbgen.New(pool), ingest)
+		mux.Handle("/v1/accounts/", we) // /v1/accounts/{code}/{events,users}
+		slog.Info("WebEngage-compatible ingestion enabled", "paths", "/v1/accounts/{code}/{events,users}")
+	}
 
 	mux.Handle("/", newRouter())
 

@@ -683,3 +683,8 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-25T17:17:09Z — `internal/gateway/compat/segment_test.go`
 - 2026-07-25T17:17:56Z — `internal/gateway/compat/segment_test.go`
 - 2026-07-25T17:18:43Z — `cmd/gateway/main.go`
+- 2026-07-25T18:11:53Z — `scripts/migration-parity.py`
+- 2026-07-25T18:17:11Z — `internal/gateway/compat/webengage.go`
+- 2026-07-25T18:17:29Z — `cmd/gateway/main.go`
+- 2026-07-25T18:18:04Z — `internal/gateway/compat/webengage_test.go`
+- 2026-07-25T18:19:10Z — `internal/gateway/compat/webengage_test.go`

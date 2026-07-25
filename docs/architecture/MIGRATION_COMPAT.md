@@ -160,9 +160,11 @@ A parity check, runnable per tenant:
 - segment sizes for the customer's key segments
 - one funnel over the backfilled window
 
-This is the same shape as `scripts/restore-drill.sh` — a script that asserts
-equality and exits non-zero on drift. Build it alongside Phase 1 so every
-migration is verifiable, not vibes.
+This is the same shape as `scripts/restore-drill.sh`. **Delivered** as
+`scripts/migration-parity.py`: it takes an expected manifest (events per name,
+profile count, spot-check traits, segment sizes) and a tenant, queries the
+platform, and exits non-zero on drift — verified to pass on a true dataset and
+fail (with the drift %) on a tampered one. Run it before every cutover.
 
 ## 7. Phased plan
 
@@ -196,11 +198,16 @@ event catalog (`Order Completed` kept, `page` → `page_viewed`), and correct
 skipping of unsupported types, with a bad key rejected 401 and resends
 idempotent.
 
-### Phase 2 — WebEngage-compatible REST ingestion
+### Phase 2 — WebEngage-compatible REST ingestion ✅ DELIVERED
 
-- `internal/gateway/compat/webengage.go`: events + users endpoints, license-code
-  path → source, §3.2 translation.
-- Same test + e2e + parity treatment.
+- `internal/gateway/compat/webengage.go`: `/v1/accounts/{code}/events` and
+  `/v1/accounts/{code}/users`, Bearer-key auth (license code accepted in the
+  path, not used for auth — the key already scopes tenant+source), §3.2
+  translation with `we_`-prefix stripping. Behind `COMPAT_WEBENGAGE_ENABLED`,
+  mounted at the more specific `/v1/accounts/` so it wins over Segment's `/v1/`.
+- Table-tested; verified end to end on k3d — a user upsert became an identify
+  with `we_email`/`we_first_name` stripped to `email`/`first_name`, events
+  became track events, bad key rejected 401, and the parity script passed.
 
 ### Phase 3 — client shim(s)
 
