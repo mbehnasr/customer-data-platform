@@ -27,6 +27,7 @@ import (
 	"github.com/mbehnasr/customer-data-platform/gen/cdp/ingest/v1/ingestv1connect"
 	"github.com/mbehnasr/customer-data-platform/internal/billing"
 	"github.com/mbehnasr/customer-data-platform/internal/gateway"
+	"github.com/mbehnasr/customer-data-platform/internal/gateway/compat"
 	"github.com/mbehnasr/customer-data-platform/internal/gateway/sdkasset"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
 	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
@@ -91,6 +92,17 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.Handle(rpcPath, rpcHandler)
 	mux.Handle("/metrics", tel.MetricsHandler)
+
+	// Migration compatibility adapters (opt-in). Each accepts another vendor's
+	// ingestion format on its own path and feeds the same ingestion core, so a
+	// tenant can migrate by changing only their base URL. See
+	// docs/architecture/MIGRATION_COMPAT.md.
+	if envBool("COMPAT_SEGMENT_ENABLED") {
+		seg := compat.NewSegment(dbgen.New(pool), ingest)
+		mux.Handle("/v1/", seg) // /v1/track, /v1/identify, /v1/page, /v1/screen, /v1/batch
+		slog.Info("Segment-compatible ingestion enabled", "paths", "/v1/{track,identify,page,screen,batch}")
+	}
+
 	mux.Handle("/", newRouter())
 
 	addr := envOr("GATEWAY_ADDR", ":8080")
@@ -150,6 +162,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// envBool reports whether an env var is set to a truthy value (1/true/yes/on).
+func envBool(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 func envOr(key, def string) string {

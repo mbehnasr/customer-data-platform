@@ -168,7 +168,7 @@ migration is verifiable, not vibes.
 
 Ordered by ROI. Each phase is independently shippable and verifiable on k3d.
 
-### Phase 1 — Segment-compatible ingestion ← start here
+### Phase 1 — Segment-compatible ingestion ✅ DELIVERED
 
 Highest leverage: the Segment `/v1` API is a de-facto standard spoken by
 Segment, RudderStack, Jitsu, and countless in-house pipelines, and it maps
@@ -187,6 +187,14 @@ almost 1:1 to us. Smallest code, widest reach.
 
 **Definition of done:** a stock `analytics.js` snippet with its host pointed at
 our gateway produces profiles and events indistinguishable from the native SDK.
+
+**Status:** shipped in `internal/gateway/compat/segment.go`, behind
+`COMPAT_SEGMENT_ENABLED`, feeding the shared `IngestHandler.Accept` core. The
+translation is table-tested; verified end to end on k3d — a real Segment
+`/v1/batch` with Basic auth produced a profile (identify traits merged), the
+event catalog (`Order Completed` kept, `page` → `page_viewed`), and correct
+skipping of unsupported types, with a bad key rejected 401 and resends
+idempotent.
 
 ### Phase 2 — WebEngage-compatible REST ingestion
 

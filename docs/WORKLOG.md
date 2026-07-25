@@ -677,3 +677,9 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-22T16:48:07Z — `scripts/seed-demo.py`
 - 2026-07-25T14:55:24Z — `scripts/seed-demo.py`
 - 2026-07-25T16:59:41Z — `docs/architecture/MIGRATION_COMPAT.md`
+- 2026-07-25T17:13:59Z — `internal/gateway/compat/compat.go`
+- 2026-07-25T17:14:23Z — `internal/gateway/compat/compat.go`
+- 2026-07-25T17:15:05Z — `internal/gateway/compat/segment.go`
+- 2026-07-25T17:17:09Z — `internal/gateway/compat/segment_test.go`
+- 2026-07-25T17:17:56Z — `internal/gateway/compat/segment_test.go`
+- 2026-07-25T17:18:43Z — `cmd/gateway/main.go`

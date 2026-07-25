@@ -146,6 +146,56 @@ func (h *IngestHandler) Batch(
 	return connect.NewResponse(&ingestv1.BatchResponse{Accepted: accepted, Rejected: rejected, Errors: errs}), nil
 }
 
+// Accept is the shared ingestion path for envelopes whose tenant and source are
+// already authenticated — used by the compatibility adapters
+// (internal/gateway/compat) so there is one ingestion core behind every front
+// door. It applies the tenant rate limit and plan quota, then dedups and
+// produces each envelope, stamping tenant/source/received_at.
+//
+// `limited` is true when the rate limit or plan quota rejected the request (the
+// caller should return 429); both fail open on infrastructure error, matching
+// the native path. A non-nil error is an infrastructure failure the caller
+// should surface as 5xx. Dedup failures fail open (produce anyway): for bulk
+// migration traffic a rare duplicate is preferable to a dropped event, and
+// duplicates are still collapsed downstream by event id.
+func (h *IngestHandler) Accept(
+	ctx context.Context, tenant, source uuid.UUID, envs []event.Envelope,
+) (accepted int, limited bool, err error) {
+	allowed, lerr := h.limiter.Allow(ctx, tenant)
+	if lerr != nil {
+		return 0, false, lerr
+	}
+	if !allowed {
+		return 0, true, nil
+	}
+	if h.meter != nil {
+		if inQuota, merr := h.meter.Allow(ctx, tenant, int64(len(envs))); merr == nil && !inQuota {
+			return 0, true, nil
+		}
+	}
+	for i := range envs {
+		env := &envs[i]
+		if env.EventID == "" {
+			env.EventID = uuid.NewString()
+		}
+		env.TenantID = tenant.String()
+		env.SourceID = source.String()
+		if env.ReceivedAt.IsZero() {
+			env.ReceivedAt = time.Now().UTC()
+		}
+		if dup, derr := h.deduper.Seen(ctx, tenant, env.EventID); derr == nil && dup {
+			accepted++ // idempotent ack; already produced
+			continue
+		}
+		if perr := h.producer.Produce(ctx, *env); perr != nil {
+			return accepted, false, perr
+		}
+		h.events.Add(ctx, 1, metric.WithAttributes(attribute.String("type", "compat")))
+		accepted++
+	}
+	return accepted, false, nil
+}
+
 // gate resolves the authenticated tenant/source and enforces the rate limit
 // and the plan's monthly event quota (n = events this request carries).
 func (h *IngestHandler) gate(ctx context.Context, n int64) (tenant, source uuid.UUID, err error) {
