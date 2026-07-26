@@ -133,11 +133,17 @@ Two levers, in order of effort:
 1. **Point the existing SDK at us.** `analytics.js` (Segment) lets you override
    the API host; with the Segment-compat endpoint live, the existing snippet
    ships unchanged. This is the cheapest path and needs no code from us.
-2. **A drop-in shim** (later): a tiny JS module exposing a `webengage`-shaped or
-   `analytics`-shaped facade backed by our web SDK, so a customer with
-   thousands of `webengage.track(...)` call sites changes one import and keeps
-   every call site. Small, high-value for WebEngage specifically (its SDK API
-   has no host-override escape hatch like analytics.js does).
+2. **A drop-in shim** ✅ **DELIVERED** for WebEngage: a `webengage`-shaped facade
+   backed by our web SDK, served from the gateway at `/webengage.js` like
+   `/cdp.js`. A customer with thousands of `webengage.track(...)`,
+   `webengage.user.login(...)`, and `webengage.user.setAttribute(...)` call
+   sites swaps one script tag and keeps every call site. High-value for
+   WebEngage specifically — its SDK API has no host-override escape hatch like
+   analytics.js does. The facade translates each call to the native Cdp client
+   (which posts to `Track`/`Identify`/`Batch`), so it needs **no** server-side
+   compat flag — only a valid API key. `we_`-prefixed attributes are stripped to
+   plain traits client-side, exactly as the REST adapter does server-side, so a
+   trait lands identically whichever door it comes through. See Phase 3.
 
 ## 5. Historical backfill
 
@@ -209,10 +215,30 @@ idempotent.
   with `we_email`/`we_first_name` stripped to `email`/`first_name`, events
   became track events, bad key rejected 401, and the parity script passed.
 
-### Phase 3 — client shim(s)
+### Phase 3 — client shim(s) ✅ DELIVERED
 
-- The `webengage`-facade JS module (§4.2), shipped from the gateway like
-  `/cdp.js`. Segment users are already covered by Phase 1 + host override.
+- The `webengage`-facade JS module (§4.2), shipped from the gateway at
+  `/webengage.js` like `/cdp.js`. Segment users are already covered by Phase 1 +
+  host override, so this targets WebEngage, whose SDK has no host override.
+- `sdk/js/src/compat/webengage.ts` (`createFacade`, DOM-free + unit tested) +
+  `webengage.install.ts` (the `<script>` install that reads `data-write-key` and
+  defaults the endpoint to the serving origin). Built to
+  `dist/webengage.global.js`, committed into `internal/gateway/sdkasset` and
+  served by the gateway router. Reuses the existing `Cdp` client — no new
+  transport.
+- Mapping: `webengage.track(name, data)` → track; `webengage.screen(name, data)`
+  → `screen_viewed` (name as a property); `webengage.user.login(id)` → identify;
+  `webengage.user.setAttribute(...)` → identify traits, with `we_` prefixes
+  stripped (mirrors §3.2) and anonymous attributes buffered until login;
+  `webengage.user.logout()` clears the user id; `notification`/`survey`
+  namespaces are inert no-ops (those are WebEngage's rendering features, replaced
+  by our campaigns/journeys). `options`/`onReady`/`init('LICENSE')` all accepted.
+- Verified: 6 table-driven unit tests (buffer-and-replay, login/identify,
+  `we_`-strip, logout, `screen`, inert namespaces) plus a live k3d e2e that runs
+  the **served** bundle in V8 with real network — a migrating app's
+  `setAttribute`/`login`/`track`/`screen` calls produced `screen_viewed` +
+  `Shim Order Placed` in the catalog and a profile carrying `email`/`first_name`
+  stripped from `we_email`/`we_first_name`.
 
 ### Phase 4 — importer tooling
 

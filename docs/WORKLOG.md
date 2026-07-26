@@ -688,3 +688,14 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-25T18:17:29Z — `cmd/gateway/main.go`
 - 2026-07-25T18:18:04Z — `internal/gateway/compat/webengage_test.go`
 - 2026-07-25T18:19:10Z — `internal/gateway/compat/webengage_test.go`
+- 2026-07-26T16:49:45Z — `sdk/js/src/storage.ts`
+- 2026-07-26T16:51:20Z — `sdk/js/src/compat/webengage.ts`
+- 2026-07-26T16:51:35Z — `sdk/js/src/compat/webengage.install.ts`
+- 2026-07-26T16:51:53Z — `sdk/js/build.mjs`
+- 2026-07-26T16:52:55Z — `sdk/js/test/webengage.test.mjs`
+- 2026-07-26T16:54:05Z — `internal/gateway/sdkasset/sdkasset.go`
+- 2026-07-26T16:54:15Z — `cmd/gateway/main.go`
+- 2026-07-26T16:54:42Z — `Taskfile.yml`
+- 2026-07-26T17:38:10Z — `docs/architecture/MIGRATION_COMPAT.md`
+- 2026-07-26T17:38:29Z — `docs/architecture/MIGRATION_COMPAT.md`
+- 2026-07-26T17:38:42Z — `sdk/js/README.md`

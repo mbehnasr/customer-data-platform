@@ -154,6 +154,9 @@ func newRouter() http.Handler {
 	r.Get("/readyz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, http.StatusOK, "ready") })
 	// Browser SDK: one script tag pointed at the ingest origin.
 	r.Get("/cdp.js", sdkasset.Handler())
+	// WebEngage-compat facade: a webengage-shaped global backed by the same SDK,
+	// so migrating call sites (webengage.track/user.*) work unchanged (Phase 3).
+	r.Get("/webengage.js", sdkasset.WebEngageHandler())
 	r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"service": "gateway", "version": version.Version})
 	})

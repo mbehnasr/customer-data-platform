@@ -116,10 +116,11 @@ tasks:
       - pnpm --dir web install
 
   sdk:js:
-    desc: Rebuild the browser SDK and refresh the bundle the gateway serves at /cdp.js
+    desc: Rebuild the browser SDK and refresh the bundles the gateway serves at /cdp.js and /webengage.js
     cmds:
       - cd sdk/js && node build.mjs
       - cp sdk/js/dist/cdp.global.js internal/gateway/sdkasset/cdp.global.js
+      - cp sdk/js/dist/webengage.global.js internal/gateway/sdkasset/webengage.global.js
 
   web:generate:
     desc: Generate the TypeScript Connect client for the console

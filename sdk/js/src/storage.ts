@@ -30,3 +30,8 @@ export function getUserId(): string | null {
 export function setUserId(id: string): void {
   store()?.setItem(USER_KEY, id);
 }
+
+/** Forgets the identified user id so later events go out anonymously again. */
+export function clearUserId(): void {
+  store()?.removeItem(USER_KEY);
+}
