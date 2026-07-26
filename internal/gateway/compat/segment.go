@@ -172,6 +172,19 @@ func cutPrefixFold(s, prefix string) (string, bool) {
 	return "", false
 }
 
+// TranslateSegment maps one line of a Segment NDJSON export (or replay) to an
+// envelope, reusing the exact translation the /v1 adapter applies. Used by the
+// historical importer (cmd/importer). Each line is a Segment message object
+// carrying its own `type`; unsupported types and nameless tracks return an error
+// the caller skips.
+func TranslateSegment(line []byte) (event.Envelope, error) {
+	var m segmentMsg
+	if err := decode(line, &m); err != nil {
+		return event.Envelope{}, err
+	}
+	return toEnvelope(m)
+}
+
 // toEnvelope maps one Segment message to an event envelope. It returns an error
 // for messages that don't translate to an ingestable event (unsupported types
 // like group/alias, or a track with no event name), which the caller skips.

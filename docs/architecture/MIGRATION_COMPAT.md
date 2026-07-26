@@ -152,9 +152,11 @@ Compatibility handles *live* traffic; correct segments need *history* too.
 - **v1 (now):** document replaying vendor exports through our `Batch` API with
   `occurredAt` preserved and a stable `eventId` for idempotency — this is
   already written in the docs site (`migrate/historical-data`).
-- **v2 (tooling):** a `cmd/importer` that reads a vendor export (NDJSON/CSV),
-  maps via the same §3 tables, and streams to `Batch` with pacing and a resume
-  cursor. Reuses the adapters' translation code.
+- **v2 (tooling):** ✅ **DELIVERED** as `cmd/importer` — reads a vendor NDJSON
+  export, maps via the same §3 tables (the exported `compat.TranslateSegment` /
+  `compat.TranslateWebEngage`), and streams to the ingestion API with pacing and
+  a resume cursor. Track events batch to `Batch`; identifies go to `Identify`
+  (the batch API carries only events). See Phase 4.
 
 ## 6. Verification (how we prove a migration worked)
 
@@ -240,9 +242,29 @@ idempotent.
   `Shim Order Placed` in the catalog and a profile carrying `email`/`first_name`
   stripped from `we_email`/`we_first_name`.
 
-### Phase 4 — importer tooling
+### Phase 4 — importer tooling ✅ DELIVERED
 
-- `cmd/importer` for historical backfill (§5 v2), reusing the translation code.
+- `cmd/importer` + `internal/importer` for historical backfill (§5 v2). Reads a
+  vendor NDJSON export and reuses the compat translation *literally* — the
+  adapters and the importer now share one envelope-construction path
+  (`compat.TranslateSegment`, `compat.TranslateWebEngage`, and the extracted
+  `weEventEnvelope`/`weUserEnvelope` the REST adapter also calls).
+- Routes by envelope type: track events batch to `Batch`; identifies go to
+  `Identify` (the batch API carries only events). An identify without a user id
+  is skipped (the RPC is user-id keyed).
+- **Pacing** (`-rate` events/sec) keeps a large backfill under the tenant rate
+  limit; transient `ResourceExhausted`/`Unavailable` is retried with backoff.
+  **Resume**: a checkpoint file records committed progress so an interrupted or
+  re-run import skips what's done rather than re-sending — reinforced by
+  per-event idempotency (a Segment `messageId`/preserved event id dedups tracks
+  at the gateway). **`-dry-run`** translates and counts without sending (and
+  writes no checkpoint).
+- Verified: unit tests (batching, identify routing + track-flush-first, resume,
+  checkpoint mismatch, dry-run, skip counts) plus a live k3d e2e — a Segment and
+  a WebEngage NDJSON export backfilled into a real tenant produced the expected
+  event catalog and profiles (with `we_` attributes stripped), **`occurred_at`
+  preserved as the historical 2024 dates in ClickHouse** (so funnels/retention
+  over the backfilled window are correct), and a re-run resumed and sent nothing.
 
 ### Phase 5 — the long tail
 

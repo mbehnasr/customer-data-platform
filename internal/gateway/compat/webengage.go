@@ -1,6 +1,8 @@
 package compat
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -83,26 +85,14 @@ func (h *WebEngageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, weResp(false, "invalid event"))
 			return
 		}
-		env = event.Envelope{
-			Type:        event.TypeTrack,
-			Name:        e.EventName,
-			UserID:      e.UserID,
-			AnonymousID: e.AnonymousID,
-			Properties:  e.EventData,
-			OccurredAt:  parseWebEngageTime(e.EventTime),
-		}
+		env = weEventEnvelope(e)
 	case "users":
 		var u weUser
 		if decode(body, &u) != nil || (u.UserID == "" && u.AnonymousID == "") {
 			writeJSON(w, http.StatusBadRequest, weResp(false, "invalid user"))
 			return
 		}
-		env = event.Envelope{
-			Type:        event.TypeIdentify,
-			UserID:      u.UserID,
-			AnonymousID: u.AnonymousID,
-			Properties:  stripReservedPrefix(u.Attributes),
-		}
+		env = weUserEnvelope(u)
 	}
 
 	accepted, limited, ingErr := h.ingest.Accept(r.Context(), tenant, source, []event.Envelope{env})
@@ -117,6 +107,64 @@ func (h *WebEngageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.metrics.accepted.Add(r.Context(), int64(accepted))
 	writeJSON(w, http.StatusCreated, weResp(true, ""))
+}
+
+// weEventEnvelope maps a WebEngage server event to a track envelope. Shared by
+// the REST adapter (ServeHTTP) and the historical importer so both translate a
+// WebEngage event identically.
+func weEventEnvelope(e weEvent) event.Envelope {
+	return event.Envelope{
+		Type:        event.TypeTrack,
+		Name:        e.EventName,
+		UserID:      e.UserID,
+		AnonymousID: e.AnonymousID,
+		Properties:  e.EventData,
+		OccurredAt:  parseWebEngageTime(e.EventTime),
+	}
+}
+
+// weUserEnvelope maps a WebEngage user upsert to an identify envelope, stripping
+// reserved we_ attribute prefixes (we_email → email).
+func weUserEnvelope(u weUser) event.Envelope {
+	return event.Envelope{
+		Type:        event.TypeIdentify,
+		UserID:      u.UserID,
+		AnonymousID: u.AnonymousID,
+		Properties:  stripReservedPrefix(u.Attributes),
+	}
+}
+
+// TranslateWebEngage maps one line of a WebEngage NDJSON export to an envelope,
+// auto-detecting an event (has eventName) from a user upsert (has attributes).
+// Used by the historical importer (cmd/importer); the REST adapter routes by URL
+// instead. It reuses the exact same envelope construction as the adapter.
+func TranslateWebEngage(line []byte) (event.Envelope, error) {
+	var probe struct {
+		EventName  string          `json:"eventName"`  //nolint:tagliatelle // WebEngage field
+		Attributes json.RawMessage `json:"attributes"` // present on user upserts
+	}
+	if err := decode(line, &probe); err != nil {
+		return event.Envelope{}, err
+	}
+	switch {
+	case probe.EventName != "":
+		var e weEvent
+		if err := decode(line, &e); err != nil {
+			return event.Envelope{}, err
+		}
+		return weEventEnvelope(e), nil
+	case len(probe.Attributes) > 0:
+		var u weUser
+		if err := decode(line, &u); err != nil {
+			return event.Envelope{}, err
+		}
+		if u.UserID == "" && u.AnonymousID == "" {
+			return event.Envelope{}, errors.New("webengage user without user or anonymous id")
+		}
+		return weUserEnvelope(u), nil
+	default:
+		return event.Envelope{}, errors.New("webengage record: neither eventName nor attributes present")
+	}
 }
 
 func (h *WebEngageHandler) auth(r *http.Request) (tenant, source uuid.UUID, ok bool) {
