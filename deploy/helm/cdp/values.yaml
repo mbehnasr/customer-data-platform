@@ -34,6 +34,15 @@ config:
   # OIDC_CLIENT_SECRET: ""    # from a k8s Secret
   # OIDC_REDIRECT_URL: "https://console.example.com/auth/oidc/callback"
   # CONSOLE_URL: "https://console.example.com"
+  # Payments (optional): self-serve plan upgrades through a regional gateway.
+  # Leave PAYMENTS_ENABLED unset to keep checkout disabled (operator plan changes
+  # still work). Regional gateways do one-time payments → prepaid plan periods.
+  # PAYMENTS_ENABLED: "true"
+  # PAYMENT_PROVIDER: "zarinpal"            # zarinpal | mock
+  # PAYMENT_ZARINPAL_MERCHANT_ID: ""        # from a k8s Secret
+  # PAYMENT_SANDBOX: "false"
+  # PAYMENT_CALLBACK_BASE_URL: "https://console.example.com/billing/pay/callback"
+  # PAYMENT_RETURN_URL: "https://console.example.com"
 
 resources:
   requests:

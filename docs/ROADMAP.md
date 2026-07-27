@@ -226,7 +226,17 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   `ListPlans`/`SetTenantPlan` (audited). Console: Settings → "Plan & usage"
   (quota bar, monthly volume chart, operator plan switcher). Payment
   collection stays external; plans are the entitlement record it attaches to.
+- ✅ **Payment-gateway integration** — self-serve plan upgrades on top of the
+  billing substrate. Regional gateways do one-time redirect payments, so the
+  model is **prepaid plan periods** (`plan_expires_at`, swept back to free on
+  expiry). `internal/payments` provider seam (Zarinpal + a mock), `CreateCheckout`
+  /`ListPayments` RPCs (owner self-serve), and an unauthenticated
+  `/billing/pay/callback` that re-verifies settlement and activates the plan +
+  audits, in one transaction. Console: owner Upgrade buttons + expiry + payment
+  history. Off unless `PAYMENTS_ENABLED`. Proven end-to-end on k3d via the mock
+  provider; the Zarinpal adapter is contract-unit-tested (not yet run against the
+  real sandbox). See [PAYMENTS.md](architecture/PAYMENTS.md).
 
-*(Remaining: SAML, payment-gateway integration for plans, migration long-tail
-adapters — mParticle/Amplitude/GA4, demand-driven — see
-[MIGRATION_COMPAT.md](architecture/MIGRATION_COMPAT.md) Phase 5.)*
+*(Remaining: SAML, migration long-tail adapters — mParticle/Amplitude/GA4,
+demand-driven — see [MIGRATION_COMPAT.md](architecture/MIGRATION_COMPAT.md)
+Phase 5.)*

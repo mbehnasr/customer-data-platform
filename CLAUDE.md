@@ -15,8 +15,8 @@ multi-step journeys, A/B testing, analytics, self-serve tenants + messaging prov
 security (OIDC SSO, RBAC, audit log), customer docs + measured capacity, on-prem
 packaging + feature licensing, mobile/server SDKs, MCP server, billing (plans +
 metered quotas), MinIO raw archive, console craft pass + dark mode.
-**Remaining backlog: SAML, payment-gateway integration, migration long-tail
-adapters (mParticle/Amplitude/GA4, demand-driven).**
+**Remaining backlog: SAML, migration long-tail adapters (mParticle/Amplitude/GA4,
+demand-driven).**
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and
 [docs/architecture/overview.md](docs/architecture/overview.md) for the system design.
 
@@ -88,9 +88,10 @@ Set in `deploy/helm/cdp/values.yaml` (`config:`) for cluster runs:
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | controlplane | bootstrap operator on first boot |
 | `SECRETS_KEY` | controlplane, worker | 32-byte base64 AES key sealing tenant channel creds |
 | `MINIO_ENDPOINT` / `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` / `MINIO_BUCKET` | processor | raw event archive (unset = disabled) |
-| `SEGMENT_EVAL_INTERVAL` | controlplane | refresh-loop cadence (default 1m) |
+| `SEGMENT_EVAL_INTERVAL` | controlplane | refresh-loop cadence + plan-expiry sweep (default 1m) |
 | `JOURNEY_WAKE_INTERVAL` | worker | journey wait-node timer resolution (default 30s) |
 | `LICENSE_FILE` | controlplane, mcp | feature license; unset = OSS-core |
+| `PAYMENTS_ENABLED` / `PAYMENT_PROVIDER` / `PAYMENT_ZARINPAL_MERCHANT_ID` / `PAYMENT_SANDBOX` / `PAYMENT_CALLBACK_BASE_URL` / `PAYMENT_RETURN_URL` | controlplane | self-serve plan upgrades (unset = disabled; see [PAYMENTS.md](docs/architecture/PAYMENTS.md)) |
 
 ## Common commands (via `task`)
 

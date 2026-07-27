@@ -11,6 +11,12 @@ service BillingService {
   rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
   // SetTenantPlan is operator-only: customers cannot change their own plan.
   rpc SetTenantPlan(SetTenantPlanRequest) returns (SetTenantPlanResponse);
+  // CreateCheckout starts a payment to move the tenant onto a paid plan for a
+  // prepaid period. Allowed for a tenant owner on their own workspace; returns a
+  // payment-gateway redirect URL. Requires payments to be enabled.
+  rpc CreateCheckout(CreateCheckoutRequest) returns (CreateCheckoutResponse);
+  // ListPayments returns the tenant's checkout history.
+  rpc ListPayments(ListPaymentsRequest) returns (ListPaymentsResponse);
 }
 
 message Plan {
@@ -18,6 +24,10 @@ message Plan {
   string name = 2;
   int64 monthly_event_limit = 3; // 0 = unlimited
   int64 price_usd_cents = 4;
+  // Charge amount in the payment gateway's currency (minor units) and the
+  // currency code — what CreateCheckout bills for this plan.
+  int64 price_minor = 5;
+  string currency = 6;
 }
 
 message ListPlansRequest {}
@@ -40,6 +50,8 @@ message GetUsageResponse {
   uint64 events_this_month = 2;
   // Monthly totals, oldest first (up to 6 months incl. the current one).
   repeated MonthUsage history = 3;
+  // When the current paid plan expires (RFC3339); empty for free / no expiry.
+  string plan_expires_at = 4;
 }
 
 message SetTenantPlanRequest {
@@ -47,3 +59,32 @@ message SetTenantPlanRequest {
   string plan_id = 2;
 }
 message SetTenantPlanResponse {}
+
+message CreateCheckoutRequest {
+  string tenant_id = 1;
+  string plan_id = 2;
+  int32 period_months = 3; // 0 → 1 month
+}
+message CreateCheckoutResponse {
+  string redirect_url = 1; // send the browser here to pay
+  string order_id = 2;
+}
+
+// PaymentOrder is one checkout attempt and its outcome.
+message PaymentOrder {
+  string id = 1;
+  string plan_id = 2;
+  int32 period_months = 3;
+  int64 amount_minor = 4;
+  string currency = 5;
+  string status = 6; // pending | paid | failed | canceled
+  string created_at = 7; // RFC3339
+  string paid_at = 8; // RFC3339; empty if unpaid
+}
+
+message ListPaymentsRequest {
+  string tenant_id = 1;
+}
+message ListPaymentsResponse {
+  repeated PaymentOrder orders = 1;
+}

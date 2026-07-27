@@ -407,6 +407,23 @@ export function useSetTenantPlan(tenantId: string) {
   });
 }
 
+// useCreateCheckout starts a payment; resolve with the gateway redirect URL to
+// send the browser to. The plan is activated only when the gateway calls back.
+export function useCreateCheckout(tenantId: string) {
+  return useMutation({
+    mutationFn: (vars: { planId: string; periodMonths?: number }) =>
+      billingClient.createCheckout({ tenantId, planId: vars.planId, periodMonths: vars.periodMonths ?? 1 }),
+  });
+}
+
+export function usePayments(tenantId: string | undefined) {
+  return useQuery({
+    queryKey: ["payments", tenantId],
+    queryFn: () => billingClient.listPayments({ tenantId: tenantId! }),
+    enabled: Boolean(tenantId),
+  });
+}
+
 export function useAuditLog(tenantId: string | undefined) {
   return useQuery({
     queryKey: ["audit", tenantId],

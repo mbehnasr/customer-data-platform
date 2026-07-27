@@ -32,9 +32,11 @@ import (
 	"github.com/mbehnasr/customer-data-platform/internal/event"
 	"github.com/mbehnasr/customer-data-platform/internal/license"
 	"github.com/mbehnasr/customer-data-platform/internal/live"
+	"github.com/mbehnasr/customer-data-platform/internal/payments"
 	"github.com/mbehnasr/customer-data-platform/internal/secrets"
 	"github.com/mbehnasr/customer-data-platform/internal/segment"
 	"github.com/mbehnasr/customer-data-platform/internal/storage"
+	"github.com/mbehnasr/customer-data-platform/internal/storage/dbgen"
 	"github.com/mbehnasr/customer-data-platform/internal/telemetry"
 	"github.com/mbehnasr/customer-data-platform/internal/traits"
 	"github.com/mbehnasr/customer-data-platform/internal/version"
@@ -123,6 +125,7 @@ func run() error {
 		}
 		loopCtx, loopStop := context.WithCancel(ctx)
 		defer loopStop()
+		expiryQ := dbgen.New(pool) // sweep expired paid plans back to free
 		// Refresh loop: recompute traits first so segment rules see fresh values.
 		go func() {
 			ticker := time.NewTicker(interval)
@@ -135,6 +138,11 @@ func run() error {
 				case <-ticker.C:
 					computer.ComputeAll(loopCtx)
 					eval.EvaluateAll(loopCtx)
+					if n, eerr := expiryQ.ExpireTenantPlans(loopCtx); eerr != nil {
+						slog.Error("plan expiry sweep failed", "err", eerr)
+					} else if n > 0 {
+						slog.Info("expired paid plans reverted to free", "count", n)
+					}
 				}
 			}
 		}()
@@ -238,9 +246,26 @@ func run() error {
 		controlplane.NewJourneyHandler(pool), scope,
 	)
 	mux.Handle(jrnPath, guard(jrnHandler))
-	bilPath, bilHandler := billingv1connect.NewBillingServiceHandler(
-		controlplane.NewBillingHandler(pool, analyticsSvc), scope,
-	)
+	billingHandler := controlplane.NewBillingHandler(pool, analyticsSvc)
+	// Payments (optional): a tenant owner can buy a paid plan through a regional
+	// gateway (Zarinpal, or the mock for dev/e2e). The unauthenticated callback
+	// re-verifies settlement and activates the plan. Off unless PAYMENTS_ENABLED.
+	if envBool("PAYMENTS_ENABLED") {
+		provider, perr := payments.Build(payments.Config{
+			Kind:       envOr("PAYMENT_PROVIDER", "mock"),
+			MerchantID: os.Getenv("PAYMENT_ZARINPAL_MERCHANT_ID"),
+			Sandbox:    envBool("PAYMENT_SANDBOX"),
+		})
+		if perr != nil {
+			return fmt.Errorf("payments: %w", perr)
+		}
+		callbackURL := envOr("PAYMENT_CALLBACK_BASE_URL", "http://localhost:8090/billing/pay/callback")
+		returnURL := envOr("PAYMENT_RETURN_URL", envOr("CONSOLE_URL", "/"))
+		billingHandler.WithPayments(provider, callbackURL)
+		mux.Handle("/billing/pay/callback", controlplane.NewPaymentCallbackHandler(pool, provider, returnURL))
+		slog.Info("payments enabled", "provider", provider.Kind(), "callback", callbackURL)
+	}
+	bilPath, bilHandler := billingv1connect.NewBillingServiceHandler(billingHandler, scope)
 	mux.Handle(bilPath, guard(bilHandler))
 	anPath, anHandler := analyticsv1connect.NewAnalyticsServiceHandler(
 		controlplane.NewAnalyticsHandler(analyticsSvc), scope,
@@ -322,4 +347,13 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// envBool reports whether an env var is set to a truthy value (1/true/yes/on).
+func envBool(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }

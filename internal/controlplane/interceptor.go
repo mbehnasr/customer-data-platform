@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/admin/v1"
+	billingv1 "github.com/mbehnasr/customer-data-platform/gen/cdp/billing/v1"
 	"github.com/mbehnasr/customer-data-platform/internal/auth"
 )
 
@@ -24,7 +25,13 @@ func TenantScopeInterceptor() connect.UnaryInterceptorFunc {
 			if p.Kind == auth.KindOperator {
 				return next(ctx, req)
 			}
-			if _, exempt := req.Any().(*adminv1.CreateApiKeyRequest); exempt {
+			switch req.Any().(type) {
+			case *adminv1.CreateApiKeyRequest:
+				// Scoped by source and re-checked in the handler.
+				return next(ctx, req)
+			case *billingv1.ListPlansRequest:
+				// The plan catalog is public pricing; any tenant user may read it
+				// (needed for the self-serve upgrade UI).
 				return next(ctx, req)
 			}
 			msg, ok := req.Any().(interface{ GetTenantId() string })

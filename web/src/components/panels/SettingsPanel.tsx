@@ -1,18 +1,20 @@
 "use client";
 
 import { Plug } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 
 import { ColumnChart, QuotaBar } from "@/components/charts";
 import { Badge, Button, Card, EmptyState, Input, SkeletonRows, Spinner, useToast } from "@/components/ui";
 import {
+  useCreateCheckout,
   useCreateMcpToken,
   useCreateProvider,
   useDeleteMcpToken,
   useDeleteProvider,
   useMcpTokens,
+  usePayments,
   usePlans,
   useProviders,
   useSetTenantPlan,
@@ -81,22 +83,59 @@ const RECIPIENT_HINT: Record<string, string> = {
   webhook: "(recipient not needed)",
 };
 
-// PlanUsageCard shows the workspace's plan and measured event volume; the
-// quota is enforced at the ingestion gateway. Operators can switch plans.
+// formatMoney renders a charge amount in its currency's minor units.
+function formatMoney(minor: number, currency: string): string {
+  if (currency.toLowerCase() === "usd") return `$${(minor / 100).toLocaleString()}`;
+  return `${minor.toLocaleString()} ${currency.toUpperCase()}`;
+}
+
+// PlanUsageCard shows the workspace's plan and measured event volume; the quota
+// is enforced at the ingestion gateway. Operators can switch plans directly; a
+// workspace owner can buy a paid plan through the payment gateway.
 function PlanUsageCard({ tenantId }: { tenantId: string }) {
   const me = useMe();
   const isOperator = me.data?.kind === "operator";
+  const isOwner = me.data?.kind === "tenant_user" && me.data?.role === "owner";
   const usage = useUsage(tenantId);
-  const plans = usePlans(isOperator);
+  const plans = usePlans(isOperator || isOwner);
   const setPlan = useSetTenantPlan(tenantId);
+  const checkout = useCreateCheckout(tenantId);
+  const payments = usePayments(isOwner ? tenantId : undefined);
   const { push } = useToast();
+
+  // Surface the payment gateway's return (?payment=ok|failed), then clean the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("payment");
+    if (!status) return;
+    push(status === "ok" ? "Payment received — your plan is active" : "Payment was not completed", status === "ok" ? "success" : "error");
+    usage.refetch();
+    params.delete("payment");
+    const qs = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (qs ? `?${qs}` : ""));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const plan = usage.data?.plan;
   const used = Number(usage.data?.eventsThisMonth ?? 0n);
   const limit = Number(plan?.monthlyEventLimit ?? 0n);
   const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   const history = usage.data?.history ?? [];
-  const maxMonth = Math.max(1, ...history.map((m) => Number(m.events)));
+  const expiresAt = usage.data?.planExpiresAt;
+  const upgradeable = (plans.data?.plans ?? []).filter(
+    (p) => Number(p.priceMinor) > 0 && p.id !== plan?.id,
+  );
+
+  const startCheckout = (planId: string) =>
+    checkout.mutate(
+      { planId },
+      {
+        onSuccess: (res) => {
+          window.location.href = res.redirectUrl;
+        },
+        onError: (err) => push(String(err), "error"),
+      },
+    );
 
   return (
     <Card title="Plan & usage">
@@ -129,6 +168,14 @@ function PlanUsageCard({ tenantId }: { tenantId: string }) {
               </select>
             )}
           </div>
+          {expiresAt && (
+            <p className="text-xs text-ink-3">
+              Renews on{" "}
+              <span className="font-medium text-ink-2">
+                {new Date(expiresAt).toLocaleDateString()}
+              </span>
+            </p>
+          )}
           <div>
             <div className="mb-1 flex items-baseline justify-between text-xs">
               <span className="text-ink-2">
@@ -152,9 +199,48 @@ function PlanUsageCard({ tenantId }: { tenantId: string }) {
               />
             </div>
           )}
+          {isOwner && upgradeable.length > 0 && (
+            <div className="border-t border-line-2 pt-3">
+              <p className="mb-2 text-xs font-medium text-ink-2">Upgrade your plan</p>
+              <div className="flex flex-wrap gap-2">
+                {upgradeable.map((p) => (
+                  <Button
+                    key={p.id}
+                    variant="secondary"
+                    disabled={checkout.isPending}
+                    onClick={() => startCheckout(p.id)}
+                  >
+                    {p.name} · {formatMoney(Number(p.priceMinor), p.currency)}
+                  </Button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-ink-4">
+                You&apos;ll be sent to our payment provider; your plan activates once payment
+                completes.
+              </p>
+            </div>
+          )}
+          {isOwner && (payments.data?.orders.length ?? 0) > 0 && (
+            <div className="border-t border-line-2 pt-3">
+              <p className="mb-1.5 text-xs text-ink-4">Payment history</p>
+              <ul className="space-y-1">
+                {payments.data!.orders.slice(0, 5).map((o) => (
+                  <li key={o.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-ink-2">
+                      {o.planId} · {formatMoney(Number(o.amountMinor), o.currency)}
+                    </span>
+                    <span className={o.status === "paid" ? "text-emerald-600" : "text-ink-4"}>
+                      {o.status}
+                      {o.createdAt ? ` · ${new Date(o.createdAt).toLocaleDateString()}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="text-xs text-ink-4">
             Volume is measured from the analytics store; the gateway rejects events beyond the
-            plan quota. Contact us to change plans.
+            plan quota.
           </p>
         </div>
       )}
