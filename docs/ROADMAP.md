@@ -227,4 +227,6 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
   (quota bar, monthly volume chart, operator plan switcher). Payment
   collection stays external; plans are the entitlement record it attaches to.
 
-*(Remaining: SAML, payment-gateway integration for plans.)*
+*(Remaining: SAML, payment-gateway integration for plans, migration long-tail
+adapters — mParticle/Amplitude/GA4, demand-driven — see
+[MIGRATION_COMPAT.md](architecture/MIGRATION_COMPAT.md) Phase 5.)*

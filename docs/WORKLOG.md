@@ -714,3 +714,6 @@ Claude Code hook; session separators are added by the Stop hook.
 - 2026-07-26T18:06:25Z — `docs/architecture/MIGRATION_COMPAT.md`
 - 2026-07-26T18:06:41Z — `docs/architecture/MIGRATION_COMPAT.md`
 - 2026-07-26T18:07:01Z — `cmd/importer/README.md`
+- 2026-07-27T15:11:07Z — `docs/architecture/MIGRATION_COMPAT.md`
+- 2026-07-27T15:12:03Z — `docs/ROADMAP.md`
+- 2026-07-27T15:12:16Z — `CLAUDE.md`

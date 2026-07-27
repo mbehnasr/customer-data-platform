@@ -266,11 +266,15 @@ idempotent.
   preserved as the historical 2024 dates in ClickHouse** (so funnels/retention
   over the backfilled window are correct), and a re-run resumed and sent nothing.
 
-### Phase 5 — the long tail
+### Phase 5 — the long tail ⬜ BACKLOG (demand-driven)
 
 - mParticle, Amplitude, and Google Analytics 4 Measurement Protocol as
-  additional adapters, each a new file against the same seam. Prioritise by
-  actual customer demand, not completeness.
+  additional adapters, each a new file against the same seam (an `http.Handler`
+  translating to `event.Envelope`, plus a `compat.Translate*` for the importer).
+- **Deferred by design:** Phases 1–4 already cover the Segment `/v1` de-facto
+  standard (Segment, RudderStack, Jitsu, in-house pipelines) and WebEngage end
+  to end. The remaining vendors are additive, not blocking, so build each one
+  only when a real customer needs it rather than for completeness.
 
 ## 8. Risks & non-goals
 

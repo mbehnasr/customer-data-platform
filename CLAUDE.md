@@ -15,7 +15,8 @@ multi-step journeys, A/B testing, analytics, self-serve tenants + messaging prov
 security (OIDC SSO, RBAC, audit log), customer docs + measured capacity, on-prem
 packaging + feature licensing, mobile/server SDKs, MCP server, billing (plans +
 metered quotas), MinIO raw archive, console craft pass + dark mode.
-**Remaining backlog: SAML, payment-gateway integration.**
+**Remaining backlog: SAML, payment-gateway integration, migration long-tail
+adapters (mParticle/Amplitude/GA4, demand-driven).**
 See [docs/ROADMAP.md](docs/ROADMAP.md) for status and
 [docs/architecture/overview.md](docs/architecture/overview.md) for the system design.
 
